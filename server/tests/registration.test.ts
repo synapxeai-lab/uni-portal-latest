@@ -236,3 +236,34 @@ describe("a student login created on the Users page", () => {
     await admin.delete(`/students/${record.data.student.id}`);
   });
 });
+
+describe("changing a registration's dates", () => {
+  interface Period { id: number; startDate: string; endDate: string; closedAt: string | null; semesterEndedAt: string | null; status: string }
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+  it("moves the window of an unended semester and reopens it after an early end", async () => {
+    const admin = await signIn("admin");
+    const { registrations } = (await admin.get<{ registrations: Period[] }>("/registrations")).data;
+    const current = registrations.find((r) => !r.semesterEndedAt && r.status === "ACTIVE")!;
+    const original = { startDate: current.startDate.slice(0, 10), endDate: current.endDate.slice(0, 10) };
+    try {
+      expect((await admin.put(`/registrations/${current.id}/window`, { startDate: day(-3), endDate: day(-3) })).status).toBe(400);
+      const student = await signIn("student");
+      expect((await student.put(`/registrations/${current.id}/window`, { startDate: day(-3), endDate: day(30) })).status).toBe(403);
+
+      // Ended early, then given new dates: open again.
+      await admin.post(`/registrations/${current.id}/end`);
+      const moved = await admin.put<{ registration: Period }>(`/registrations/${current.id}/window`, {
+        startDate: day(-3),
+        endDate: day(30),
+      });
+      expect(moved.data.registration.status).toBe("ACTIVE");
+      expect(moved.data.registration.closedAt).toBeNull();
+      expect(moved.data.registration.endDate.slice(0, 10)).toBe(day(30));
+      const shown = await student.get<{ registration: { status: string } | null }>("/registrations/current");
+      expect(shown.data.registration?.status).toBe("ACTIVE");
+    } finally {
+      await admin.put(`/registrations/${current.id}/window`, original);
+    }
+  });
+});

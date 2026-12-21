@@ -300,6 +300,57 @@ function SemesterPeriodModal({ registration, onClose }: { registration: Registra
   );
 }
 
+/** Moves an unended semester's registration window; saving also undoes an early "End Registration". */
+function RegistrationDatesModal({ registration, onClose }: { registration: Registration; onClose: () => void }) {
+  const { form, errors, setErrors, apiErr, setApiErr, onChange } = useForm({
+    startDate: toInputDate(registration.startDate),
+    endDate: toInputDate(registration.endDate),
+  });
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const errs: Errors = {};
+    if (!form.startDate) errs.startDate = "Start date is required";
+    if (!form.endDate) errs.endDate = "End date is required";
+    if (form.startDate && form.endDate && new Date(form.endDate) <= new Date(form.startDate)) {
+      errs.endDate = "End date must be after the start date";
+    }
+    if (Object.values(errs).some(Boolean)) return setErrors(errs);
+    setSaving(true);
+    setApiErr("");
+    const result = await universityAction("put", `/registrations/${registration.id}/window`, form);
+    setSaving(false);
+    if (result.status !== "success") return setApiErr(result.message || "Failed to save the registration dates.");
+    await runAction(Promise.resolve(result));
+    onClose();
+  }
+
+  return (
+    <ClassicModal open onClose={onClose} title={`Registration Dates — ${name(registration)}`}>
+      <FieldHint className="mb-4 mt-0">
+        Students can register and change courses between these dates.
+        {registration.closedAt ? " Saving reopens registration, which was ended early." : ""}
+      </FieldHint>
+      {apiErr ? <Alert>{apiErr}</Alert> : null}
+      <form onSubmit={submit} noValidate>
+        <FormRow>
+          <DateField label="Start Date" name="startDate" value={form.startDate} error={errors.startDate} onChange={onChange} />
+          <DateField label="End Date" name="endDate" value={form.endDate} error={errors.endDate} onChange={onChange} />
+        </FormRow>
+        <ModalActions>
+          <ClassicButton variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </ClassicButton>
+          <ClassicButton type="submit" disabled={saving}>
+            {saving ? "Saving…" : "Save"}
+          </ClassicButton>
+        </ModalActions>
+      </form>
+    </ClassicModal>
+  );
+}
+
 function BatchLimitsModal({ registration, onClose }: { registration: Registration; onClose: () => void }) {
   const batches = useBatches().data?.batches ?? [];
   const [batch, setBatch] = useState("");
@@ -420,11 +471,13 @@ function RegistrationActions({
   registration: r,
   onLimits,
   onPeriod,
+  onDates,
   onConfirm,
 }: {
   registration: Registration;
   onLimits: (r: Registration) => void;
   onPeriod: (r: Registration) => void;
+  onDates: (r: Registration) => void;
   onConfirm: (kind: ConfirmKind, r: Registration) => void;
 }) {
   return (
@@ -432,6 +485,11 @@ function RegistrationActions({
       <ActionMenuItem onSelect={() => onLimits(r)}>
         <Settings2 /> Credit Limits
       </ActionMenuItem>
+      {!r.semesterEndedAt ? (
+        <ActionMenuItem onSelect={() => onDates(r)}>
+          <CalendarClock /> Registration Dates
+        </ActionMenuItem>
+      ) : null}
       <ActionMenuItem onSelect={() => onPeriod(r)}>
         <CalendarRange /> Semester Period
       </ActionMenuItem>
@@ -461,6 +519,7 @@ export default function RegistrationsPage() {
   const [starting, setStarting] = useState(false);
   const [limitsFor, setLimitsFor] = useState<number | null>(null);
   const [periodFor, setPeriodFor] = useState<Registration | null>(null);
+  const [datesFor, setDatesFor] = useState<Registration | null>(null);
   const [confirm, setConfirm] = useState<{ kind: ConfirmKind; registration: Registration } | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -496,6 +555,7 @@ export default function RegistrationsPage() {
           const handlers = {
             onLimits: (r: Registration) => setLimitsFor(r.id),
             onPeriod: setPeriodFor,
+            onDates: setDatesFor,
             onConfirm: (kind: ConfirmKind, registration: Registration) => setConfirm({ kind, registration }),
           };
           return (
@@ -578,6 +638,7 @@ export default function RegistrationsPage() {
 
               {starting ? <StartRegistrationModal unended={unended} onClose={() => setStarting(false)} /> : null}
               {periodFor ? <SemesterPeriodModal registration={periodFor} onClose={() => setPeriodFor(null)} /> : null}
+              {datesFor ? <RegistrationDatesModal registration={datesFor} onClose={() => setDatesFor(null)} /> : null}
               {limitsRegistration ? <BatchLimitsModal registration={limitsRegistration} onClose={() => setLimitsFor(null)} /> : null}
             </>
           );

@@ -1,0 +1,8 @@
+# Runs the local stack on a separate database (portal_demo) and uploads folder
+# for recording demos, leaving portal_dev and its files untouched.
+# Setup: docs/demo-video-script.md
+services:
+  server:
+    environment:
+      DATABASE_URL: postgresql://portal:portal_password@postgres:5432/portal_demo?schema=public
+      STORAGE_ROOT: /app/server/storage/uploads-demo

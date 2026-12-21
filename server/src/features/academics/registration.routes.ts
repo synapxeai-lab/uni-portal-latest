@@ -81,6 +81,16 @@ admin.put("/:id/period", async (req, res) => {
   done(res, { registration, message: `Semester period for ${label(registration)} updated.` });
 });
 
+admin.put("/:id/window", async (req, res) => {
+  const registration = await registrations.setRegistrationWindow(
+    intParam(req, "id", "registration ID"),
+    parseInput(registrations.registrationWindowSchema, req.body),
+  );
+  invalidateUniversity();
+  const state = registration.status === "ACTIVE" ? "Registration is open." : registration.status === "UPCOMING" ? "Registration opens on the start date." : "Registration is closed.";
+  done(res, { registration, message: `Registration dates for ${label(registration)} updated. ${state}` });
+});
+
 admin.put("/:id/limits", async (req, res) => {
   const input = await parseInputAsync(registrations.batchLimitSchema, req.body);
   const limit = await registrations.setBatchLimit(intParam(req, "id", "registration ID"), input);

@@ -46,6 +46,13 @@ export const semesterPeriodSchema = z
     path: ["semesterEnd"],
   });
 
+export const registrationWindowSchema = z
+  .object({
+    startDate: date("A valid start date is required"),
+    endDate: date("A valid end date is required"),
+  })
+  .refine((d) => d.endDate > d.startDate, { message: "End date must be after the start date", path: ["endDate"] });
+
 export const batchLimitSchema = z.object({
   batch: z.string().min(1, "Batch is required").refine(isValidBatch, { message: "Select a valid batch" }),
   creditLimit: z.number().int().min(1, "Credit limit must be at least 1").max(100, "Credit limit is too high"),
@@ -206,6 +213,23 @@ export async function setSemesterPeriod(id: number, input: z.infer<typeof semest
   await findRegistration(id);
   await assertNoOverlap(input.semesterStart, input.semesterEnd, id);
   return withRegistrationStatus(await prisma.registration.update({ where: { id }, data: input, include }));
+}
+
+/**
+ * Moves the registration window of a semester that hasn't ended, e.g. to give
+ * students more time. Saving clears an early end, so a window that's still
+ * running (or starts later) is open again.
+ */
+export async function setRegistrationWindow(id: number, input: z.infer<typeof registrationWindowSchema>) {
+  const existing = await findRegistration(id);
+  if (existing.semesterEndedAt) {
+    throw badRequest(
+      `The ${label(existing.semester)} ${existing.year} semester has ended, so its registration dates can't be changed.`,
+    );
+  }
+  return withRegistrationStatus(
+    await prisma.registration.update({ where: { id }, data: { ...input, closedAt: null }, include }),
+  );
 }
 
 export async function setBatchLimit(id: number, input: z.infer<typeof batchLimitSchema>) {
