@@ -46,7 +46,7 @@ export default function DashboardPage() {
               description="Your studies, classes and upcoming deadlines at a glance."
             />
             <UniversitySummary />
-            <StudentDashboardView data={response.data} classrooms={response.classrooms} />
+            <StudentDashboardView data={response.data} />
           </PageContainer>
         );
       }}

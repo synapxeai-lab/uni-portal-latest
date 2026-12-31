@@ -25,6 +25,8 @@ export const CacheTags = {
   // University administration: programmes, diplomas, courses, batches,
   // sections, people, registration, attendance, marks and fees.
   UNIVERSITY: "university",
+  // Leads, admission forms and sales targets.
+  SALES: "sales",
   classroom: (classroomId: string) => `classroom:${classroomId}`,
   assignment: (assignmentId: string) => `assignment:${assignmentId}`,
   user: (userId: string) => `user:${userId}`,
@@ -92,4 +94,9 @@ export function invalidateUser(...userIds: string[]): void {
  */
 export function invalidateUniversity(): void {
   cache.invalidateTags(CacheTags.UNIVERSITY, CacheTags.AGGREGATES, CacheTags.ADMIN);
+}
+
+/** A change to leads, admission forms or sales targets. */
+export function invalidateSales(): void {
+  cache.invalidateTags(CacheTags.SALES);
 }

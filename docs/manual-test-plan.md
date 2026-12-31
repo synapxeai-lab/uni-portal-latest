@@ -2,9 +2,9 @@
 
 Test the portal module by module, **in this order**: each module creates what the next one needs (diploma → courses → people → offerings → registration → classwork → marks → grades). Every step that needs data tells you exactly what to type at that point.
 
-All the data is for a new programme, **Event Management**, with one diploma, **Diploma in Event Management (DEM)**, in the existing **2026** batch, plus its own teachers and students. It looks like real institute data, but none of it overlaps with anything already in the portal, so it's easy to find and remove afterwards (see **Cleanup** at the end). The portal sends no emails, so the `@eithm.edu.pk` addresses below are safe to use.
+All the data is for a new programme, **Event Management**, with one diploma, **Diploma in Event Management (DEM)**, with its own batches, plus its own teachers and students. It looks like real institute data, but none of it overlaps with anything already in the portal, so it's easy to find and remove afterwards (see **Cleanup** at the end). The portal sends no emails, so the `@eithm.edu.pk` addresses below are safe to use.
 
-**How students move through the portal:** a student belongs to a programme and a batch (intake year). Each semester the portal places them in that programme's diploma for that semester (batch 2026 → Fall 2026 = semester 1). That's why DEM gets its own programme: as semester 1 of Event Management, its courses are what the test students see this term.
+**How students move through the portal:** a student is admitted to one program, into one of its batches (`2026-DEM-01`). All of that program's courses are offered to them, and they register for the courses themselves, up to the batch's last day to register. Students added before programs had their own batches stay in a yearly batch (**2026**) and still follow the semesters: batch 2026 studies its programme's 1st-semester diploma in Fall 2026, and so on.
 
 Report a failure by its ID, e.g. "M8-3 failed: …". **Edge** marks an edge case: a wrong input, a limit, or something that should **not** be allowed.
 
@@ -37,6 +37,7 @@ Report a failure by its ID, e.g. "M8-3 failed: …". **Edge** marks an edge case
 | M18 | Settings, profile, archived classes | All |
 | M19 | Dashboards, sidebar, permissions, phone layout | All |
 | M20 | Audit logs | Admin |
+| M21 | Sales leads and online admission | Admin, Sales, Parent |
 
 ---
 
@@ -71,7 +72,7 @@ Start with the admin account; you'll repeat M1-10 to M1-13 with the new teacher 
 
 **M2-A. Programme and diploma** (Academics → Programmes)
 
-- [ ] **M2-1** The Programmes page lists every programme with its diplomas.
+- [ ] **M2-1** The Programmes page lists every programme with its number of programs.
 - [ ] **M2-1a** Create a main programme:
 
   | Field | Value |
@@ -80,20 +81,29 @@ Start with the admin account; you'll repeat M1-10 to M1-13 with the new teacher 
   | Description | Diplomas in planning and running corporate, social and cultural events. |
 
   → it appears on the Programmes page (and later as a pill on the Classes page). **Edge** create it again with the same name → "A main programme with this name already exists."
-- [ ] **M2-2** Open **Event Management** → add a diploma with:
+- [ ] **M2-2** Open **Event Management** → **Add program** with:
 
   | Field | Value |
   |---|---|
-  | Name | Diploma in Event Management |
-  | Code | DEM |
-  | Head of department | Ms. Rabia Anwar |
+  | Program name | Diploma in Event Management |
+  | Category | Diploma |
+  | Code | DEM (the portal suggests it from the name) |
+  | Timeframe | 6, Months |
+  | More details → Head | Ms. Rabia Anwar |
   | Description | Planning, marketing and running corporate, social and cultural events. |
   | Colour | any |
 
-  → it appears under Event Management as **Semester 1** (the first diploma of a programme is semester 1).
-- [ ] **M2-3** **Edge** Create another diploma with name `Diploma in Event Management` or code `DEM` → "A diploma with this name or code already exists."
-- [ ] **M2-4** **Edge** Try to save a diploma with an empty name, or the name `D` → "Name must be at least 2 characters"; nothing saved.
+  → its Courses page opens. Back on Event Management it is listed as **1st semester** (the first program of a programme), with its category and timeframe. It has no batch yet.
+- [ ] **M2-3** **Edge** Create another program with name `Diploma in Event Management` or code `DEM` → "A program with this name or code already exists."
+- [ ] **M2-4** **Edge** Try to save a program with an empty name, or the name `D` → "Name must be at least 2 characters"; nothing saved. A timeframe of `0` → "Timeframe must be a whole number from 1 to 60".
 - [ ] **M2-5** Edit the DEM description to `Planning and running corporate, social and cultural events.` → saved.
+- [ ] **M2-5a** Academics → Batches → **Add batch** → choose DEM (listed under Diploma), start date 1 September 2026 → the end date shows 28 February 2027 by itself and can't be typed → `2026-DEM-01` is added with one section.
+- [ ] **M2-5b** Open DEM → **Add batch** (DEM is already chosen), start date 1 February 2027 → ends 31 July 2027 → `2027-DEM-01`. Add another starting 1 April 2027 → `2027-DEM-02`, even though the two overlap.
+- [ ] **M2-5c** **Edge** Save the Add batch form empty → "Program is required" and "Start date is required"; nothing saved. Choose an older program with no timeframe → the form also asks for it, and saves it on the program.
+- [ ] **M2-5c2** In that form **Last day to register** fills in by itself: the day the batch starts, but at least a week from today. It can be changed. A day after the batch ends → "Registration must close before the batch ends".
+- [ ] **M2-5d** Edit `2027-DEM-02` to start 1 May 2027 → its end date moves to 31 October 2027, its code doesn't change. The end date can be changed here, e.g. when a batch runs over.
+- [ ] **M2-5e** **Edge** Delete `2027-DEM-02`, then add a batch starting 1 May 2027 → it is `2027-DEM-03`; a number is never used twice.
+- [ ] **M2-5f** Academics → Batches lists every program's batches. Filter by DEM, then by Running and Upcoming. The older yearly batches are below, under **Shared yearly batches**; only students added before this change are in those.
 
 **M2-B. Courses** (Academics → Courses → add course, diploma = Diploma in Event Management)
 
@@ -106,20 +116,21 @@ Start with the admin account; you'll repeat M1-10 to M1-13 with the new teacher 
   | DEM-103 | Event Marketing and Sponsorship | 2 | 12000 | 0 |
 
   Then open DEM-101 → add an extra fee **Practical lab charges**, amount **2500**.
-- [ ] **M2-7** **Edge** Create another course with code `DEM-101` in the same diploma → "A course with this code already exists in that diploma."
+- [ ] **M2-6a** Open batch `2026-DEM-01` → it already has the three courses. **Add section** → Section B, with the same three.
+- [ ] **M2-7** **Edge** Create another course with code `DEM-101` in the same diploma → "A course with this code already exists in that program."
 - [ ] **M2-8** **Edge** Credit hours `0`, `-3`, `101`, `2.5` → "at least 1" / "at most 100" / whole number only.
 - [ ] **M2-9** **Edge** Fee `-1` → "Fee cannot be negative"; `1500.75` → whole number; discount `150` → "cannot be more than 100%".
 - [ ] **M2-10** Open DEM-101 → details, extra fee and assessment scheme section are shown.
 - [ ] **M2-11** Rename DEM-103 to `Event Marketing and Sponsorships`, then back to `Event Marketing and Sponsorship` → shows the new name each time.
 
-**M2-C. Sections in batch 2026** (Academics → Batches → 2026)
+**M2-C. Sections in batch 2026** (Academics → Batches → Shared yearly batches → 2026)
 
-Batch **2026** already exists and your real students are in it; you're only adding DEM sections to it. Don't rename or delete batch 2026.
+Batch **2026** already exists and your real students are in it; DEM only gets its own sections in it. Don't rename or delete batch 2026.
 
-- [ ] **M2-12** In batch **2026**, add sections **A** and **B** for **Diploma in Event Management**.
+- [ ] **M2-12** In batch **2026**, **Diploma in Event Management** already has sections **A** and **B**, added with the program.
 - [ ] **M2-13** The Batches page shows batch 2026 with the DEM sections (0 students for now); the other diplomas' sections are unchanged.
 - [ ] **M2-14** Add one more section → it gets the next letter (**C**).
-- [ ] **M2-15** **Edge** In the *create batch* form (don't save): batch name `2027_A` → "letters, numbers, spaces or hyphens only"; name `2026` with year `2027` → "A batch named after a year must use that year"; year `1999` → "Enter a valid year".
+- [ ] **M2-15** **Edge** In the *Edit* form of batch 2026 (then **Cancel**): batch name `2027_A` → "letters, numbers, spaces or hyphens only"; name `2026` with year `2027` → "A batch named after a year must use that year"; year `1999` → "Enter a valid year".
 - [ ] **M2-16** **Edge** Delete section C while it's empty → deleted. (Later, after M3, try deleting section A, which has students → it must refuse or warn, never silently drop students.)
 
 ## M3. People (admin)
@@ -149,7 +160,7 @@ Batch **2026** already exists and your real students are in it; you're only addi
 
 **M3-B. Students** (People → Students → add student)
 
-- [ ] **M3-5** Create three students. Note each temporary password.
+- [ ] **M3-5** Create three students. Note each temporary password. Each needs a **CNIC front** and **CNIC back** image (any test pictures, not real CNICs); give Ahsan a photo and a Matric certificate (PDF) too.
 
   | Field | Student 1 | Student 2 | Student 3 |
   |---|---|---|---|
@@ -165,19 +176,24 @@ Batch **2026** already exists and your real students are in it; you're only addi
   | Passing year | 2025 | 2025 | 2026 |
   | Grade | A | B | A |
   | Board / university | BISE Lahore | BISE Lahore | Cambridge International |
-  | Programme | Event Management | same | same |
-  | Batch / section | 2026 / A | 2026 / B | 2026 / A |
+  | Program | DEM - Diploma in Event Management | same | same |
+  | Batch / section | 2026-DEM-01 / A | 2026-DEM-01 / B | 2026-DEM-01 / A |
   | Guardian name | Mehmood Akhtar | Tariq Mahmood | Asif Shah |
   | Relationship | Father | Father | Father |
   | Guardian contact | 0300-5583020 | 0333-7720400 | 0345-2296700 |
   | Guardian CNIC | 35202-1184420-1 | 35201-2093316-5 | 35202-7740219-3 |
   | Guardian email | mehmood.akhtar@gmail.com | tariq.mahmood@gmail.com | asif.shah@gmail.com |
 
+- [ ] **M3-5a** **Edge** In the form, choose a program with no batch → "… has no batch to join. Add one on the Batches page first." Choose one with a single batch and section → both are picked for you.
 - [ ] **M3-6** **Edge** Add a student with roll no `EITHM-26-EM-001` (or Ahsan's email / CNIC) → "A student with this email, CNIC, or roll number already exists."
 - [ ] **M3-7** **Edge** Date of birth = tomorrow → "Enter a valid date of birth"; passing year `1949` or `2030` → "Enter a valid passing year". Cancel.
 - [ ] **M3-8** Move **Mahnoor Tariq** from section B to **A**, then back to **B** → she shows in the right section each time.
+- [ ] **M3-8a** **Edge** Save a new student without the CNIC images → "CNIC Front image is required" and the same for the back; a PDF as a CNIC image, or a file over 5 MB → refused.
+- [ ] **M3-8b** Open Ahsan's page → his photo is in the side panel, and **Overview** lists what needs attention (unpaid fees, missing CNIC images) above his latest courses. The **Courses**, **Fees** and **Personal Details** tabs hold the rest; reload on Fees → still Fees. On Overview press **View Student's Documents** → the page opens as a **Checklist**; switch to **Gallery**, reload → still Gallery. Open a document → the preview zooms, rotates, moves to the next or previous one and downloads.
+- [ ] **M3-8c** On that page, replace the CNIC front, remove the Matric certificate and add another with **Add certificate** → each shows at once. A saved CNIC image has no Remove button. The same changes work from Edit Student.
+- [ ] **M3-8d** **Edge** Edit a student added before documents existed (Overview shows "CNIC images are missing") → saves without uploading anything.
 - [ ] **M3-9** **Edge** Move Mahnoor to B while she's already in B → "Student is already in this section."
-- [ ] **M3-10** Students page filters: programme Event Management → diploma DEM → batch 2026 → section A shows Ahsan and Daniyal; searching `EM-002` shows Mahnoor.
+- [ ] **M3-10** Students page filters: programme Event Management → batch 2026-DEM-01 shows all three; searching `EM-002` shows Mahnoor.
 
 **M3-C. Users** (People → Users)
 
@@ -192,7 +208,7 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 
 ## M4. Offer courses and assign teachers (admin)
 
-- [ ] **M4-1** Academics → Offer courses → Diploma in Event Management, batch 2026 → offer:
+- [ ] **M4-1** Batch `2026-DEM-01` already offers all three courses to both sections. Open the batch → **Change courses** and leave only these:
 
   | Course | Sections |
   |---|---|
@@ -201,47 +217,48 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
   | DEM-103 | A |
 
   → each offering gets a classroom.
-- [ ] **M4-2** **Edge** Try to offer a course from another programme (e.g. a Culinary course) to DEM 2026 A → refused.
-- [ ] **M4-3** Academics → Assign teachers → for **DEM-101 · 2026 A** pick **Ms. Sadia Rehman** → a confirmation popup appears. Click **Cancel** → dropdown still says Not assigned.
+- [ ] **M4-2** **Edge** Try to offer a course from another programme (e.g. a Culinary course) to 2026-DEM-01 A → refused.
+- [ ] **M4-3** Academics → Assign teachers → for **DEM-101 · 2026-DEM-01 A** pick **Ms. Sadia Rehman** → a confirmation popup appears. Click **Cancel** → dropdown still says Not assigned.
 - [ ] **M4-4** Pick her again → **Assign teacher** → saved. Assign the rest:
 
   | Course · section | Teacher |
   |---|---|
-  | DEM-101 · 2026 A | Ms. Sadia Rehman |
-  | DEM-101 · 2026 B | Ms. Sadia Rehman |
-  | DEM-102 · 2026 A | Mr. Kamran Qureshi |
-  | DEM-103 · 2026 A | leave **Not assigned** |
+  | DEM-101 · 2026-DEM-01 A | Ms. Sadia Rehman |
+  | DEM-101 · 2026-DEM-01 B | Ms. Sadia Rehman |
+  | DEM-102 · 2026-DEM-01 A | Mr. Kamran Qureshi |
+  | DEM-103 · 2026-DEM-01 A | leave **Not assigned** |
 
-- [ ] **M4-5** Change DEM-101 · 2026 B to Mr. Kamran Qureshi → popup says "Replace Ms. Sadia Rehman with Mr. Kamran Qureshi"; confirm. Then change it back to Ms. Sadia Rehman.
-- [ ] **M4-6** Set DEM-102 · 2026 A to Not assigned → red "Remove teacher" popup; **Cancel** (keep Mr. Kamran Qureshi).
+- [ ] **M4-5** Change DEM-101 · 2026-DEM-01 B to Mr. Kamran Qureshi → popup says "Replace Ms. Sadia Rehman with Mr. Kamran Qureshi"; confirm. Then change it back to Ms. Sadia Rehman.
+- [ ] **M4-6** Set DEM-102 · 2026-DEM-01 A to Not assigned → red "Remove teacher" popup; **Cancel** (keep Mr. Kamran Qureshi).
 - [ ] **M4-7** Programme filter = Event Management, diploma = DEM → only the DEM rows.
-- [ ] **M4-8** Admin dashboard: **Teachers to be assigned** includes DEM-103 · 2026 A.
-- [ ] **M4-9** **Edge** *(after M5)* Try to un-offer DEM-101 · 2026 A, which now has registrations → refused or warned.
+- [ ] **M4-8** Admin dashboard: **Teachers to be assigned** includes DEM-103 · 2026-DEM-01 A.
+- [ ] **M4-9** **Edge** *(after M5)* Try to un-offer DEM-101 · 2026-DEM-01 A, which now has registrations → refused or warned.
 
 ## M5. Registration
 
 **M5-A. Admin: open registration** (Academics → Registration)
 
-- [ ] **M5-1** A Fall 2026 registration window should already be open; if so, use it and skip to M5-2. Otherwise start one: semester **Fall** (or the current one), start **today**, end **14 days from today**, semester start **today**, semester end **4 months from today** → every dashboard shows "Registration open".
-- [ ] **M5-2** **Note batch 2026's current credit limit first** (your real students share it). Set it to **6** for M5-5 to M5-7, then **put the original limit back** right after M5-7.
+- [ ] **M5-1** The students of `2026-DEM-01` don't need a registration window here: their batch has its own. Open the batch → it says **Students register by** a week from the day you added it.
+- [ ] **M5-2** This page is for the yearly batches only. A Fall 2026 registration may still be listed; the program batches are not.
 - [ ] **M5-3** **Edge** In the start form (don't save), end date before start date → "End date must be after the start date"; credit limit `0` → "at least 1"; `101` → "too high". Don't save.
 
 **M5-B. Student: register** (as Ahsan Mehmood → Registration)
 
-- [ ] **M5-4** The list shows only DEM courses offered to batch 2026 section A: DEM-101, DEM-102, DEM-103.
-- [ ] **M5-5** Register **DEM-101** and **DEM-102** (3 + 3 = 6 credits, exactly the limit) → both under My courses; Ahsan is now in both classrooms (Classes page).
-- [ ] **M5-6** **Edge** Register DEM-101 again → "You are already registered for this course."
-- [ ] **M5-7** **Edge** Also add DEM-103 (would be 8 credits) → refused for going over the 6-credit limit.
-- [ ] **M5-8** As **Daniyal Shah**, register DEM-101 and DEM-103 (5 credits). As **Mahnoor Tariq** (section B), the list shows only DEM-101 (offered to B); register it.
-- [ ] **M5-9** As Daniyal, drop DEM-103 → removed from My courses and from its classroom. Register it again.
-- [ ] **M5-10** Admin → Registration shows who registered what.
-- [ ] **M5-11** **Edge** ~~End the registration window~~ — **don't do this on the live site**: it closes registration for every real student. Test it locally instead (students then see "Registration is not currently open").
+- [ ] **M5-4** The page names the program, the batch and the last day to register, and lists the courses offered to it: DEM-101, DEM-102, DEM-103. Nothing is registered yet, and Fee challan is empty.
+- [ ] **M5-5** Tick **DEM-101** and **DEM-102** → **Register** → both under My courses; Ahsan is now in both classrooms (Classes page), and one challan for batch 2026-DEM-01 appears.
+- [ ] **M5-6** Both now show **Registered** and can't be ticked again.
+- [ ] **M5-7** There is no credit hour limit: **Select all** then **Register** takes a whole program at once.
+- [ ] **M5-7a** The dashboard card with the batch's dates, "Registration open" and **Register** shows until every course is registered, then disappears. It comes back if a course is added to the batch.
+- [ ] **M5-8** As **Daniyal Shah**, register DEM-101 and DEM-103. As **Mahnoor Tariq**, register DEM-101 (section B).
+- [ ] **M5-9** Admin → each student's page → **Courses** shows what they registered for, under **Batch 2026-DEM-01**.
+- [ ] **M5-10** **Edge** Admin → edit the batch, set **Last day to register** to yesterday → Daniyal's Registration page says it closed, on which day, and to contact an administrator. Set it back to next week → it opens again.
+- [ ] **M5-11** **Edge** Admin → edit Mahnoor and pick another program with a batch → the form warns that the courses they registered for are removed; save, then move Mahnoor back to 2026-DEM-01 / B and register DEM-101 again. Once a student has marks, attendance or a payment in a batch that hasn't finished, the move is refused.
 
 ## M6. Classes and classroom people
 
 - [ ] **M6-1** Classes page: Ms. Sadia Rehman sees DEM-101 A and B; Ahsan sees DEM-101 A and DEM-102 A; admin sees all classes.
 - [ ] **M6-2** Admin & teacher: Programme pills list every programme (some with 0); counts add up to "All".
-- [ ] **M6-3** As admin: pill **Event Management** → Diploma DEM → Batch 2026 → Section A → only the DEM section A classes. Change Diploma → Batch and Section reset to All.
+- [ ] **M6-3** As admin: pill **Event Management** → Diploma DEM → Batch 2026-DEM-01 → Section A → only the DEM section A classes. Change Diploma → Batch and Section reset to All.
 - [ ] **M6-4** As Ms. Sadia Rehman there's **no Teacher dropdown**; as admin there is (pick Ms. Sadia Rehman → only her classes).
 - [ ] **M6-5** Cards sit under the heading "DEM · Diploma in Event Management" with a count.
 - [ ] **M6-6** Search `DEM-102` → only that class; "Showing 1 of …"; Clear filters → all back.
@@ -252,7 +269,7 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 - [ ] **M6-11** DEM-101 A → People tab: Ms. Sadia Rehman as teacher; Ahsan and Daniyal as students (they never joined; registration added them).
 - [ ] **M6-12** **Edge** In Event Management Study Circle, Ms. Sadia Rehman tries to remove herself (the only teacher) → "Every class needs at least one teacher"; tries Leave class → "Classroom owners can't leave their own class. Archive it instead."
 
-## M7. Stream (DEM-101 · 2026 A)
+## M7. Stream (DEM-101 · 2026-DEM-01 A)
 
 - [ ] **M7-1** As Ms. Sadia Rehman, post:
   > Welcome to Principles of Event Management! Please read the course outline before our first class on Monday. Bring a notebook for the planning exercises.
@@ -271,7 +288,7 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 - [ ] **M7-12** Ms. Sadia Rehman's own stream does **not** show those "posted a new …" cards.
 - [ ] **M7-13** **Edge** The scheduled assignment from M8-5 doesn't appear in Ahsan's stream until it publishes.
 
-## M8. Classwork (Ms. Sadia Rehman, DEM-101 · 2026 A)
+## M8. Classwork (Ms. Sadia Rehman, DEM-101 · 2026-DEM-01 A)
 
 - [ ] **M8-0** *(admin, before anything else in M8)* Academics → Courses → DEM-101 → set the assessment scheme to **Quiz 15, Assignment 15, Mid 30, Final 40** (total 100). Without a scheme the assignment form has no **Marksheet** or **Weightage** fields.
 - [ ] **M8-1** Create topics **Week 1 - Introduction to Events** and **Week 2 - Planning Process**; drag Week 2 above Week 1, refresh → order kept; put them back.
@@ -316,19 +333,22 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 - [ ] **M9-10** The assignment's Submissions page shows the right turned in / missing / graded counts.
 - [ ] **M9-11** **Edge** As admin there's no **To review** in the sidebar; opening `/review` directly sends you back to the dashboard.
 
-## M10. Marks (DEM-101 · 2026 A)
+## M10. Marks (DEM-101 · 2026-DEM-01 A)
 
 **Scheme** (admin, Academics → Courses → DEM-101 → assessment scheme)
 
 - [ ] **M10-1** The scheme set in M8-0 shows on DEM-101: **Quiz 15, Assignment 15, Mid 30, Final 40**.
 - [ ] **M10-2** **Edge** Change Final to 50 (total 110) → refused or warned. Put it back to 40.
 
-**Physical items** (Ms. Sadia Rehman → Marks → DEM-101 · 2026 A)
+**Physical items** (Ms. Sadia Rehman → Marks → DEM-101 · 2026-DEM-01 A)
 
 - [ ] **M10-3** Add a Quiz item **Quiz 1 (written)**, total **10**, weightage **5** → a column for every student.
 - [ ] **M10-4** **Edge** Add another Quiz item **Quiz 2 (written)** with weightage **15** (5 + 5 online + 15 = 25 > 15) → refused.
 - [ ] **M10-5** Enter marks: Ahsan **7**, Daniyal **9** → saved. **Edge** `11` or `-2` → refused.
 - [ ] **M10-6** Ahsan → **Marks** page: shows Quiz 1 (written) 7/10 and its weightage.
+- [ ] **M10-6a** Open Quiz 1 (written) → under **Assessment files** attach a question paper (PDF); use the paperclip beside Ahsan to attach his checked paper (photo or PDF). Type a mark first without saving → it's still there after attaching.
+- [ ] **M10-6b** Ahsan → **Marks**: his checked paper is under Quiz 1 (written) and opens; the question paper isn't shown. Daniyal sees neither.
+- [ ] **M10-6c** **Edge** Attach an `.exe` or `.html` file → refused. Remove a file → it disappears for the student too.
 
 **Classwork on the marksheet**
 
@@ -341,14 +361,14 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 - [ ] **M10-13** **Edge** Classwork items have no delete button on the marksheet.
 - [ ] **M10-14** Create **Mid-Term Practical Exam** (digital): points **30**, category **Mid**, weightage **30** → appears under Mid.
 - [ ] **M10-15** **Edge** As admin, lower DEM-101's Quiz category from 15 to **5** (its items already carry 10) → refused.
-- [ ] **M10-16** **Edge** As Mr. Kamran Qureshi, open DEM-101 · 2026 A marks → "You are not assigned to teach this section."
+- [ ] **M10-16** **Edge** As Mr. Kamran Qureshi, open DEM-101 · 2026-DEM-01 A marks → "You are not assigned to teach this section."
 
 ## M11. Attendance
 
-- [ ] **M11-1** Ms. Sadia Rehman → Attendance → DEM-101 · 2026 A → take today: **Mark all present**, then mark **Daniyal Absent** → save.
+- [ ] **M11-1** Ms. Sadia Rehman → Attendance → DEM-101 · 2026-DEM-01 A → take today: **Mark all present**, then mark **Daniyal Absent** → save.
 - [ ] **M11-2** Reopen today → change Daniyal to Present → saved.
 - [ ] **M11-3** Ahsan → Attendance: DEM-101 shows 100%; opening it lists today as Present.
-- [ ] **M11-4** Admin → Assessment → Attendance → **Edit attendance** → Diploma DEM → Section 2026 A → Course DEM-101 → today's date is listed with the Present/Absent counts.
+- [ ] **M11-4** Admin → Assessment → Attendance → **Edit attendance** → Diploma DEM → Section 2026-DEM-01 A → Course DEM-101 → today's date is listed with the Present/Absent counts.
 - [ ] **M11-5** Open the day → search roll no `EM-003` → Daniyal only → set Absent → save → Daniyal's own page shows Absent.
 - [ ] **M11-6** **Edge** The admin can't add a new day (only days the teacher took are listed).
 - [ ] **M11-7** **Edge** Mahnoor (section B) isn't in the section A list.
@@ -356,29 +376,35 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 
 ## M12. Grades and transcript
 
-- [ ] **M12-1** Ms. Sadia Rehman → Grades → DEM-101 · 2026 A → **Generate** → Ahsan and Daniyal get letter grades from their weighted percentages.
+- [ ] **M12-1** Ms. Sadia Rehman → Grades → DEM-101 · 2026-DEM-01 A → **Generate** → Ahsan and Daniyal get letter grades from their weighted percentages.
 - [ ] **M12-2** **Edge** Before releasing, Ahsan's Marks / Transcript pages don't show the grade.
 - [ ] **M12-3** Override Daniyal's grade to **B+** → shows as overridden.
 - [ ] **M12-4** **Edge** Grade ranges that overlap (e.g. A from 80, A- from 85) → refused.
 - [ ] **M12-5** **Release** → Ahsan sees his grade; Transcript shows DEM-101, credit hours and GPA.
-- [ ] **M12-6** Admin → Grades shows DEM-101 · 2026 A as released.
-- [ ] **M12-7** **Edge** Try releasing DEM-102 · 2026 A before generating → "No grades have been generated for this course."
+- [ ] **M12-6** Admin → Grades shows DEM-101 · 2026-DEM-01 A as released.
+- [ ] **M12-7** **Edge** Try releasing DEM-102 · 2026-DEM-01 A before generating → "No grades have been generated for this course."
 
 ## M13. Fees
 
-- [ ] **M13-1** Ahsan → **Fee challan**: a challan for his registered courses. Expected total: DEM-101 18,000 + lab 2,500 + DEM-102 18,000 − 10% (1,800) = **Rs. 36,700**. If it differs, note what the portal shows.
-- [ ] **M13-2** Ahsan marks it paid → "Awaiting approval". **Edge** pay again → "This challan is already awaiting approval."
-- [ ] **M13-3** Admin → Fees: status dropdown defaults to **All statuses**; filter **Awaiting approval** → Ahsan's challan; search `Ahsan` finds it.
-- [ ] **M13-4** Approve → Ahsan sees Paid; dashboard **Awaiting approval payments** drops by one.
-- [ ] **M13-5** **Edge** Approve it again → "Only challans awaiting approval can be approved."
-- [ ] **M13-6** Teachers' pay tab: **Assigned** is selected by default and shows Ms. Sadia Rehman (2 sections × 3 credits × Rs. 2,500) and Mr. Kamran Qureshi; Unassigned / All pills switch the list.
+- [ ] **M13-1** Admin → Settings → platform settings → **Fee payments**: enter a bank name, account title and account number → saved.
+- [ ] **M13-2** Ahsan → **Fee challan**: a challan for his registered courses, with that account. Expected total: DEM-101 18,000 + lab 2,500 + DEM-102 18,000 − 10% (1,800) = **Rs. 36,700**. If it differs, note what the portal shows.
+- [ ] **M13-3** **Edge** **I've paid this challan** → send it empty → the receipt is asked for. A Word file is refused.
+- [ ] **M13-4** Send a receipt photo and, optionally, transaction number `HBL-778201` → "Awaiting approval", and he can open his receipt. The admin gets a notification that opens the Fees tab on his page.
+- [ ] **M13-4b** On a phone, the form also has **Take a photo**: it opens the back camera, and the photo shows in the form ready to send.
+- [ ] **M13-5** Admin → Fees: status dropdown defaults to **All statuses**; filter **Awaiting approval** → Ahsan's challan; search `Ahsan` finds it. **Review** shows the receipt beside the amount and transaction number.
+- [ ] **M13-6** **Reject…** without a reason → asked for one. Reject with `The receipt is unreadable` → Ahsan gets a notification, sees the reason and can send it again.
+- [ ] **M13-7** He sends it again → **Approve payment** → Ahsan gets a notification and sees Paid; dashboard **Awaiting approval payments** drops by one. The Fees page and the Fees tab on his page show who approved it and when.
+- [ ] **M13-8** **Edge** Another student sends the transaction number `hbl 778201` → Review warns it was used before and links to Ahsan.
+- [ ] **M13-9** **Record cash** on an unpaid challan → Paid straight away, with who recorded it; the student gets a notification.
+- [ ] **M13-10** **Edge** Raise the fee of a course Ahsan has paid for by 1,000 → his challan is unpaid again with only the difference due.
+- [ ] **M13-11** Teachers' pay tab: **Assigned** is selected by default and shows Ms. Sadia Rehman (2 sections × 3 credits × Rs. 2,500) and Mr. Kamran Qureshi; Unassigned / All pills switch the list.
 
 ## M14. Timetable and clashes
 
-- [ ] **M14-1** Ms. Sadia Rehman → Timetable → schedule **DEM-101 · 2026 A**, **Monday 09:00**, room **101** → shows for her and for Ahsan.
+- [ ] **M14-1** Ms. Sadia Rehman → Timetable → schedule **DEM-101 · 2026-DEM-01 A**, **Monday 09:00**, room **101** → shows for her and for Ahsan.
 - [ ] **M14-2** **Edge** Sunday → "Classes run Monday to Saturday."; empty room → "Enter the room number."
 - [ ] **M14-3** Move it to **Monday 10:00** → Ahsan's timetable updates without refreshing; move it back to 09:00.
-- [ ] **M14-4** **Edge** Mr. Kamran Qureshi schedules **DEM-102 · 2026 A**, **Monday 09:00**, room **102** (same section, same hour) → a clash request is created.
+- [ ] **M14-4** **Edge** Mr. Kamran Qureshi schedules **DEM-102 · 2026-DEM-01 A**, **Monday 09:00**, room **102** (same section, same hour) → a clash request is created.
 - [ ] **M14-5** **Edge** Mr. Kamran Qureshi can't move Ms. Sadia Rehman's slot → "You can only change your own timetable slots."
 - [ ] **M14-6** Admin → Timetable clashes → **Resolve** → **Tuesday 11:00**, room **102** → the clash disappears and **"No clashes" shows without reloading**; Kamran and the students get a notification.
 - [ ] **M14-7** Create another clash the same way, then **Dismiss** it → gone; the "All" view shows it as Dismissed.
@@ -419,14 +445,15 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 ## M19. Dashboards, sidebar and permissions
 
 - [ ] **M19-1** Admin dashboard: only the University section: Students, Teachers, Diplomas, Courses, **Teachers to be assigned**, **Awaiting approval payments**, **Unpaid fees**; each card opens its page.
+- [ ] **M19-1a** Ahsan's dashboard shows counts of active and archived classes but no class cards; those are on Classes and Archived classes in the sidebar.
 - [ ] **M19-2** Ms. Sadia Rehman's dashboard: term banner, then **Active classes**, **Archived classes**, **Pending reviews** only.
 - [ ] **M19-3** Ahsan's dashboard: My studies (roll no EITHM-26-EM-001, CGPA, attendance, fees) and upcoming deadlines.
-- [ ] **M19-4** Admin sidebar groups: Overview · Schedule · Learning · Academics · People · Assessment · Finance · Administration · Account. No Classrooms, no To review, no Take attendance.
+- [ ] **M19-4** Admin sidebar groups: Overview · Schedule · Learning · Academics · People · Sales · Assessment · Finance · Administration · Account. No Classrooms, no To review, no Take attendance.
 - [ ] **M19-5** Teacher sidebar: To review, Marks, Attendance, Grades, Classes, Archived classes; no admin pages.
 - [ ] **M19-6** Student sidebar: To-do, My courses, Registration, Attendance, Marks, Transcript, Fee challan.
 - [ ] **M19-7** **Edge** As Ahsan, type `/admin/users`, `/marks`, `/review`, `/grades` → sent back with "not allowed".
 - [ ] **M19-8** **Edge** As Ms. Sadia Rehman, type `/admin/fees` → sent back.
-- [ ] **M19-9** **Edge** As Mahnoor, open DEM-102 · 2026 A's address (copy it from Ahsan's window) → "Class not found".
+- [ ] **M19-9** **Edge** As Mahnoor, open DEM-102 · 2026-DEM-01 A's address (copy it from Ahsan's window) → "Class not found".
 - [ ] **M19-10** **Edge** As admin, open `/admin/classrooms` → Not found page.
 - [ ] **M19-11** Phone width: sidebar becomes a menu; tables scroll inside their card; no sideways page scroll; popups fit.
 - [ ] **M19-12** Tablet width: nothing cut off.
@@ -437,6 +464,51 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 - [ ] **M20-2** Filter by action and date → narrows the list.
 - [ ] **M20-3** **Edge** As Ms. Sadia Rehman, `/admin/audit-logs` → sent back.
 
+## M21. Sales leads and online admission
+
+Use a phone, or a narrow browser window, for the parent's steps. The portal sends no messages itself: staff share the link.
+
+**Set up**
+- [ ] **M21-1** Admin → Users → add **Bilal Sales** (`bilal.sales@eithm.edu.pk`) and **Hina Sales** (`hina.sales@eithm.edu.pk`), role **Sales Member**, and **Rabia Lead** (`rabia.lead@eithm.edu.pk`), role **Sales Lead**. Note the temporary passwords.
+- [ ] **M21-2** Sign in as Bilal, set a new password → lands on **Sales Dashboard**. The sidebar shows only Notifications, Sales Dashboard, Sales Leads and Settings; there is no search box.
+- [ ] **M21-3** **Edge** As Bilal, type `/admin/students`, `/classes`, `/sales/admissions` → sent back to the sales dashboard each time.
+- [ ] **M21-4** As admin, the main **Dashboard** shows nothing about sales; the sidebar has a **Sales** group with Sales Dashboard, Sales Leads and Admission Forms.
+
+**Leads**
+- [ ] **M21-5** As Bilal, **Add Lead**: student `Fahad Anwar`, phone `0300-7001001`, source WhatsApp, contact `Anwar Hussain` (Father), follow-up today → listed as New, owner Bilal.
+- [ ] **M21-6** **Edge** Add Lead with everything empty → Student Name, Phone and Source are marked. Enquiry date tomorrow → refused.
+- [ ] **M21-7** **Edge** Add Lead with phone `+92 300 7001001` → a warning names Fahad Anwar's lead; you can still save. Cancel.
+- [ ] **M21-8** As Hina, open Fahad's lead → visible, but no Edit, no log form, and the stages can't be clicked.
+- [ ] **M21-9** As Bilal, log a **Call** "Asked about fees" with a follow-up in 2 days → it's in the history and the follow-up date changes.
+- [ ] **M21-10** Sales Leads → **Board** → drag Fahad to **Contacted**. Drag to **Admitted**, or drag one of Hina's locked cards → a message says why it can't move. Drag to **Lost** → asks why; Cancel.
+- [ ] **M21-11** On a phone, use the card's ☰ menu → Move to Visited.
+- [ ] **M21-12** As admin, **Reassign** Fahad to Hina → Hina gets a notification and Bilal can no longer change it. Reassign back to Bilal.
+
+**Online admission**
+- [ ] **M21-13** As Bilal, open Fahad → **Create admission link** → the link is shown once, with Copy and Share on WhatsApp (opens a chat with the message ready). Stage becomes Form sent.
+- [ ] **M21-14** Open the link in a private window → the form opens without signing in, with Fahad's name filled in.
+- [ ] **M21-15** **Edge** Submit it empty → missing fields are marked, including both CNIC images. A PDF as CNIC Front → refused.
+- [ ] **M21-16** Fill it in with a photo of each CNIC side → "Form submitted". Reopen the link → still "Form submitted".
+- [ ] **M21-17** Admin: notification "Admission form submitted", and the sales dashboard says a form is waiting. Open it → answers and documents side by side.
+- [ ] **M21-18** **Send Back** with "CNIC back is blurred" → the same link opens again with the answers kept and the note at the top. Replace the back image and submit.
+- [ ] **M21-19** Admin → set Roll No `EITHM-26-EM-101`, a program with a batch, the batch and a section → **Admit Student** → login details shown → the student record opens, with the documents under Documents.
+- [ ] **M21-20** Fahad's lead shows Admitted, and **Matured** on the sales dashboard is one higher.
+- [ ] **M21-21** **Edge** Add a lead, create a link, create a **new** link → the first link says it doesn't work any more. Mark the lead as Lost → the second one stops too.
+- [ ] **M21-22** **Edge** Submit a form using an existing student's CNIC → the parent sees only "Form submitted"; the admin sees that a student already exists.
+
+**Sales Lead**
+- [ ] **M21-28** Sign in as Rabia → the top bar and Profile say **Sales Lead**; Bilal's say **Sales Member**. The sidebar is the same as Bilal's.
+- [ ] **M21-29** As Rabia, open one of Bilal's leads → it can be edited, moved and **reassigned**, but there is no Delete. The board has no locked cards.
+- [ ] **M21-30** Rabia's Sales Dashboard shows the whole team, with **Set targets**.
+- [ ] **M21-31** **Edge** As Rabia, type `/sales/admissions` or `/admin/users` → sent back to the sales dashboard.
+
+**Dashboard, targets, Excel**
+- [ ] **M21-23** Bilal's sales dashboard counts only his leads; the admin's counts everyone's, with a Team table.
+- [ ] **M21-24** Switch between This week, Last week, This month and Custom → numbers and dates follow.
+- [ ] **M21-25** Admin → **Set targets** → Bilal 5 → the Team table shows progress, and Bilal sees it under My target.
+- [ ] **M21-26** Sales Leads → **Import** → Download template, add two leads (one with Fahad's phone), choose the file → one is ready, one is skipped as already a lead → Import.
+- [ ] **M21-27** **Export** as Bilal → only his leads; as admin → all leads matching the filters.
+
 ---
 
 ## Cleanup
@@ -444,6 +516,7 @@ Now go back and do **M1-9 to M1-14** with these accounts. From here on, use **Ms
 Everything created here belongs to the **Event Management** programme and its **Diploma in Event Management (DEM)**, plus:
 - teachers **Ms. Sadia Rehman**, **Mr. Kamran Qureshi**
 - students **Ahsan Mehmood**, **Mahnoor Tariq**, **Daniyal Shah**
+- the sales logins **Bilal Sales**, **Hina Sales** and **Rabia Lead**, their leads, and the student **Fahad Anwar**
 - the hand-made class **Event Management Study Circle**
 
-To remove it, delete those users and delete the DEM offerings, courses, the DEM sections in batch 2026, the diploma and the Event Management programme (in that order), or ask for a cleanup script. If you'd like to keep Event Management as a real programme, just delete the five people and the study circle.
+To remove it, delete those users and delete the DEM offerings, courses, the DEM batches, the DEM sections in batch 2026, the diploma and the Event Management programme (in that order), or ask for a cleanup script. If you'd like to keep Event Management as a real programme, just delete the five people and the study circle.

@@ -1,3 +1,5 @@
+import { comparePeriods } from "@portal/shared/academics/terms";
+
 import { AssignmentStatus } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 
@@ -9,13 +11,13 @@ import { summarizeMarks, weightsFor } from "../lib/marks-summary";
 import { getSelfStudent } from "../lib/self";
 import { computeStudentSemester } from "../lib/terms";
 
-const SEMESTER_RANK: Record<string, number> = { SPRING: 0, SUMMER: 1, FALL: 2 };
-
 const enrollmentInclude = {
   registration: { select: { semester: true, year: true } },
   course: { select: { id: true, code: true, name: true, creditHours: true } },
   section: { select: { id: true, label: true } },
   marks: true,
+  // Only this student's own papers; the assessments' files aren't for students.
+  assessmentFiles: { select: { id: true, assessmentId: true, fileName: true, mimeType: true, size: true }, orderBy: { createdAt: "asc" } },
 } as const;
 
 type MarksEnrollment = Awaited<ReturnType<typeof loadEnrollments>>[number];
@@ -50,6 +52,7 @@ async function toCourseMarks(enrollments: MarksEnrollment[]) {
         title: a.title,
         obtained: obtainedBy.get(a.id) ?? null,
         total: a.totalMarks,
+        files: e.assessmentFiles.filter((f) => f.assessmentId === a.id).map(({ assessmentId: _id, ...file }) => file),
         // Classwork the students haven't been given yet (draft or scheduled) stays off their marksheet.
         visible: !a.assignment || a.assignment.status === AssignmentStatus.PUBLISHED || a.assignment.status === AssignmentStatus.CLOSED,
       })),
@@ -98,7 +101,7 @@ export async function getMyMarks(userId: string) {
     groups.get(key)!.courses.push(courses[i]);
   });
   return {
-    groups: [...groups.values()].sort((a, b) => b.year - a.year || SEMESTER_RANK[b.semester] - SEMESTER_RANK[a.semester]),
+    groups: [...groups.values()].sort((a, b) => comparePeriods(b, a)),
   };
 }
 
@@ -160,7 +163,7 @@ export async function getMyTranscript(userId: string) {
     });
   }
   const semesters = [...bySemester.values()]
-    .sort((a, b) => a.year - b.year || SEMESTER_RANK[a.semester] - SEMESTER_RANK[b.semester])
+    .sort((a, b) => comparePeriods(a, b))
     .map((s) => ({ ...s, creditHours: s.courses.reduce((sum, c) => sum + c.creditHours, 0), gpa: computeGpa(s.courses) }));
   const all = semesters.flatMap((s) => s.courses);
   return {

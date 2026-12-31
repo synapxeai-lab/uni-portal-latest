@@ -14,12 +14,15 @@ import {
   CalendarPlus,
   CalendarRange,
   CalendarX,
+  ChartColumn,
+  Contact,
   DoorOpen,
   ClipboardCheck,
   ClipboardList,
   GraduationCap,
   LayoutGrid,
   Library,
+  FileCheck2,
   ListPlus,
   NotebookPen,
   Presentation,
@@ -30,7 +33,7 @@ import {
   Users,
 } from "lucide-react";
 
-import { UserRole } from "@portal/shared/enums";
+import { isSalesRole, UserRole } from "@portal/shared/enums";
 
 export interface NavItem {
   label: string;
@@ -49,19 +52,29 @@ export interface NavSection {
   items: NavItem[];
 }
 
+/** Sales logins see only the Sales group, notifications and their settings. */
+const ACADEMIC_ROLES = [UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT];
+const SALES_ROLES = [UserRole.ADMIN, UserRole.SALES, UserRole.SALES_LEAD];
+
+/** The pages a Sales login can open; anything else sends it to the sales dashboard. */
+const SALES_PATHS = ["/sales", "/notifications", "/settings", "/profile", "/change-password"];
+export const canSalesOpen = (pathname: string) => SALES_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+
+export const homeFor = (role: string) => (isSalesRole(role) ? "/sales" : "/dashboard");
+
 export const navSections: NavSection[] = [
   {
     label: "Overview",
     items: [
-      { label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
+      { label: "Dashboard", href: "/dashboard", icon: LayoutGrid, roles: ACADEMIC_ROLES },
       { label: "Notifications", href: "/notifications", icon: Bell, showUnreadDot: true },
     ],
   },
   {
     label: "Schedule",
     items: [
-      { label: "Calendar", href: "/calendar", icon: Calendar },
-      { label: "Timetable", href: "/timetable", icon: CalendarClock },
+      { label: "Calendar", href: "/calendar", icon: Calendar, roles: ACADEMIC_ROLES },
+      { label: "Timetable", href: "/timetable", icon: CalendarClock, roles: ACADEMIC_ROLES },
     ],
   },
   {
@@ -83,8 +96,8 @@ export const navSections: NavSection[] = [
       { label: "Marks", href: "/marks", icon: BookCheck, roles: [UserRole.TEACHER] },
       { label: "Attendance", href: "/attendance", icon: CalendarCheck, roles: [UserRole.TEACHER] },
       { label: "Grades", href: "/grades", icon: Award, roles: [UserRole.TEACHER] },
-      { label: "Classes", href: "/classes", icon: BookOpen },
-      { label: "Archived classes", href: "/archived", icon: Archive },
+      { label: "Classes", href: "/classes", icon: BookOpen, roles: ACADEMIC_ROLES },
+      { label: "Archived classes", href: "/archived", icon: Archive, roles: ACADEMIC_ROLES },
     ],
   },
   // Admin groups follow the old University Portal: Academics · People ·
@@ -134,6 +147,14 @@ export const navSections: NavSection[] = [
       { label: "Teachers", href: "/admin/teachers", icon: Presentation, roles: [UserRole.ADMIN] },
       { label: "Students", href: "/admin/students", icon: Backpack, roles: [UserRole.ADMIN] },
       { label: "Users", href: "/admin/users", icon: Users, roles: [UserRole.ADMIN] },
+    ],
+  },
+  {
+    label: "Sales",
+    items: [
+      { label: "Sales Dashboard", href: "/sales", icon: ChartColumn, roles: SALES_ROLES },
+      { label: "Sales Leads", href: "/sales/leads", icon: Contact, roles: SALES_ROLES },
+      { label: "Admission Forms", href: "/sales/admissions", icon: FileCheck2, roles: [UserRole.ADMIN] },
     ],
   },
   {

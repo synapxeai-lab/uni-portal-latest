@@ -13,7 +13,7 @@ const emailSchema = z
   .email("Enter a valid email address.")
   .max(255, "Email must be at most 255 characters.");
 
-const roleSchema = z.enum(["ADMIN", "TEACHER", "STUDENT"], {
+const roleSchema = z.enum(["ADMIN", "TEACHER", "STUDENT", "SALES", "SALES_LEAD"], {
   message: "Choose a valid role.",
 });
 

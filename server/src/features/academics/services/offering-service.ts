@@ -4,7 +4,7 @@ import { z } from "zod";
 import { badRequest } from "@/http/errors";
 import { prisma } from "@/lib/prisma";
 
-import { DEFAULT_SECTION_LABELS, getBatchDetails, isValidBatch } from "../lib/batches";
+import { DEFAULT_SECTION_LABELS, getBatchDetails, isBatchOf, openProgramBatches } from "../lib/batches";
 import { notFoundError } from "../lib/http";
 import {
   archiveOfferingClassrooms,
@@ -21,12 +21,15 @@ export const offerSchema = z.object({
 
 export const assignTeacherSchema = z.object({ teacherId: z.number().int().nullable() });
 
-/** A diploma's sections for a batch, creating Sections A and B first when it has none. */
+const isProgramBatch = async (batch: string) => (await prisma.batch.count({ where: { name: batch, departmentId: { not: null } } })) > 0;
+
+/** A program's sections for a batch. With none yet, a shared batch gets Sections A and B, and its own batch gets A. */
 async function ensureBatchSections(departmentId: number, batch: string) {
   let sections = await prisma.section.findMany({ where: { departmentId, batch } });
   if (sections.length === 0) {
+    const labels = (await isProgramBatch(batch)) ? ["A"] : DEFAULT_SECTION_LABELS;
     await prisma.section.createMany({
-      data: DEFAULT_SECTION_LABELS.map((label) => ({ departmentId, batch, label })),
+      data: labels.map((label) => ({ departmentId, batch, label })),
       skipDuplicates: true,
     });
     sections = await prisma.section.findMany({ where: { departmentId, batch } });
@@ -87,7 +90,7 @@ export async function offerCourse(input: z.infer<typeof offerSchema>, actorId: s
   const hasSections = await prisma.section.count({
     where: { departmentId: input.departmentId, batch: input.batch },
   });
-  if (!hasSections && !(await isValidBatch(input.batch))) {
+  if (!hasSections && !(await isBatchOf(input.departmentId, input.batch))) {
     throw badRequest("Select a valid batch.");
   }
   const sections = await ensureBatchSections(input.departmentId, input.batch);
@@ -303,6 +306,33 @@ export async function offerDiplomaToBatch(departmentId: number, batch: string, a
   );
 }
 
+/** New courses of a program go to all its own batches that haven't finished. */
+export async function offerCoursesToOpenBatches(courses: { id: number; departmentId: number }[], actorId: string | null) {
+  for (const { name, departmentId } of await openProgramBatches([...new Set(courses.map((c) => c.departmentId))])) {
+    const sections = await prisma.section.findMany({ where: { batch: name, departmentId: departmentId! }, select: { id: true } });
+    await linkCourses(
+      courses.filter((c) => c.departmentId === departmentId).map((c) => c.id),
+      sections.map((s) => s.id),
+      actorId,
+    );
+  }
+}
+
+/** A section added to a program's own batch takes the courses its other sections have, or all the program's. */
+export async function offerBatchCoursesToSection(section: { id: number; departmentId: number; batch: string }, actorId: string | null) {
+  if (!(await isProgramBatch(section.batch))) {
+    return;
+  }
+  const others = await prisma.section.findMany({
+    where: { departmentId: section.departmentId, batch: section.batch, id: { not: section.id } },
+    select: { courseLinks: { select: { courseId: true } } },
+  });
+  const courseIds = others.length
+    ? others.flatMap((s) => s.courseLinks.map((link) => link.courseId))
+    : (await prisma.course.findMany({ where: { departmentId: section.departmentId }, select: { id: true } })).map((c) => c.id);
+  await linkCourses([...new Set(courseIds)], [section.id], actorId);
+}
+
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /**
@@ -346,8 +376,9 @@ export async function offerCurrentDiplomas(actorId: string | null, now = new Dat
 
 /** The offering summary per diploma and batch, for the Offer Courses pages. */
 export async function offeringOverview(params: { category?: string }) {
-  const [{ term, current }, departments] = await Promise.all([
+  const [{ term, current }, openBatches, departments] = await Promise.all([
     currentDiplomas(),
+    openProgramBatches(),
     prisma.department.findMany({
       where: params.category ? { category: params.category } : {},
       include: {
@@ -372,7 +403,10 @@ export async function offeringOverview(params: { category?: string }) {
         color: department.color,
         bg: department.bg,
         courseCount: department.courses.length,
-        currentBatches: current.filter((c) => c.departmentId === department.id).map((c) => c.batch),
+        currentBatches: [
+          ...current.filter((c) => c.departmentId === department.id).map((c) => c.batch),
+          ...openBatches.filter((b) => b.departmentId === department.id).map((b) => b.name),
+        ],
         batches: batches.map((batch) => {
           const sections = department.sections.filter((s) => s.batch === batch);
           const offered = new Set(sections.flatMap((s) => s.courseLinks.map((l) => l.courseId)));

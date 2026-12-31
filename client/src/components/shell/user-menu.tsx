@@ -1,3 +1,5 @@
+import { USER_ROLE_LABELS, type UserRole } from "@portal/shared/enums";
+
 import Link from "@/components/ui/link";
 import { signOut } from "@/lib/auth";
 import { KeyRound, LogOut, Palette, Settings, User as UserIcon } from "lucide-react";
@@ -55,8 +57,8 @@ export function UserMenu({ user }: { user: ShellUser }) {
             <span className="truncate text-xs text-muted-foreground">{user.email}</span>
           </div>
         </div>
-        <DropdownMenuLabel className="px-2.5 capitalize">
-          Signed in as {user.role.toLowerCase()}
+        <DropdownMenuLabel className="px-2.5">
+          Signed in as {USER_ROLE_LABELS[user.role as UserRole] ?? user.role}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>

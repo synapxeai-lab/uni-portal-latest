@@ -66,7 +66,7 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: CreateUserDi
               <Label htmlFor="name">Full name</Label>
               <Input id="name" name="name" required maxLength={100} autoFocus />
               {fieldErrors?.name ? (
-                <p className="text-xs text-destructive">{fieldErrors.name[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.name[0]}</p>
               ) : null}
             </div>
 
@@ -74,7 +74,7 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: CreateUserDi
               <Label htmlFor="email">Email</Label>
               <Input id="email" name="email" type="email" required maxLength={255} />
               {fieldErrors?.email ? (
-                <p className="text-xs text-destructive">{fieldErrors.email[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.email[0]}</p>
               ) : null}
             </div>
 
@@ -88,7 +88,7 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: CreateUserDi
                 ))}
               </Select>
               {fieldErrors?.role ? (
-                <p className="text-xs text-destructive">{fieldErrors.role[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.role[0]}</p>
               ) : null}
             </div>
           </div>

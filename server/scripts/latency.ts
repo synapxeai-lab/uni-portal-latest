@@ -10,6 +10,7 @@
  * The first round per endpoint is a warm-up and is not counted (Prisma
  * compiles each query shape once per process).
  */
+import { instituteToday } from "@portal/shared/sales/dates";
 
 const BASE = process.env.LATENCY_BASE_URL ?? "http://localhost:4000/api";
 const ROUNDS = Number(process.env.LATENCY_ROUNDS ?? 10);
@@ -19,9 +20,11 @@ const ACCOUNTS = {
   admin: { email: "admin@eithm.edu.pk", password: "Admin@12345" },
   teacher: { email: "ayesha.khan@eithm.edu.pk", password: "Teacher@123" },
   student: { email: "ali.raza@eithm.edu.pk", password: "Student@123" },
+  sales: { email: "umer.sales@eithm.edu.pk", password: "Sales@12345" },
+  salesLead: { email: "hira.sales@eithm.edu.pk", password: "Sales@12345" },
 } as const;
 
-type Role = keyof typeof ACCOUNTS;
+type Role = "admin" | "teacher" | "student" | "sales" | "salesLead";
 
 interface Context {
   classroomId?: string;
@@ -64,6 +67,11 @@ function calendarPath(): string {
 
 /** Page-load endpoints per role. Extended as each module is migrated. */
 function endpointsFor(role: Role, ctx: Context): string[] {
+  const month = `from=${instituteToday().slice(0, 8)}01&to=${instituteToday()}`;
+  const salesPages = [`/sales/report?${month}`, "/sales/leads", "/sales/leads/board", "/sales/leads?search=ali", "/sales/options"];
+  if (role === "sales" || role === "salesLead") {
+    return ["/auth/session", "/notifications/unread-count", ...salesPages];
+  }
   const endpoints = [
     "/auth/session",
     "/notifications/unread-count",
@@ -89,7 +97,10 @@ function endpointsFor(role: Role, ctx: Context): string[] {
       : ["/grades", "/teaching/offerings"]),
     ...(role === "admin"
       ? [
+          ...salesPages,
+          "/sales/admissions",
           "/departments",
+          "/program-batches",
           "/courses",
           ...(ctx.departmentId ? [`/departments/${ctx.departmentId}`] : []),
           ...(ctx.courseId ? [`/courses/${ctx.courseId}`] : []),
@@ -103,7 +114,7 @@ function endpointsFor(role: Role, ctx: Context): string[] {
           "/challans",
           "/teachers-pay",
           ...(ctx.departmentId ? [`/offerings/${ctx.departmentId}/2026`] : []),
-          ...(ctx.academicStudentId ? [`/students/${ctx.academicStudentId}`] : []),
+          ...(ctx.academicStudentId ? [`/students/${ctx.academicStudentId}`, `/challans?studentId=${ctx.academicStudentId}`] : []),
         ]
       : []),
   ];
@@ -186,7 +197,7 @@ const shortPath = (path: string) =>
 let failures = 0;
 console.log(`Budget: median <= ${BUDGET_MS}ms   (${ROUNDS} rounds per endpoint)\n`);
 console.log(
-  `${"role".padEnd(8)}${"endpoint".padEnd(60)}${"uncached p50/p95/max".padEnd(24)}cached p50/p95/max`,
+  `${"role".padEnd(10)}${"endpoint".padEnd(60)}${"uncached p50/p95/max".padEnd(24)}cached p50/p95/max`,
 );
 
 for (const role of Object.keys(ACCOUNTS) as Role[]) {
@@ -197,7 +208,8 @@ for (const role of Object.keys(ACCOUNTS) as Role[]) {
   const classrooms = await getJson<
     { id: string; title: string; offering: { courseId: number; sectionId: number } | null }[]
   >("/classrooms");
-  const classroom = classrooms.find((c) => c.title === "Advanced Mathematics 101") ?? classrooms[0];
+  // Sales logins are refused classrooms.
+  const classroom = role === "sales" || role === "salesLead" ? undefined : classrooms.find((c) => c.title === "Advanced Mathematics 101") ?? classrooms[0];
   const classroomId = classroom?.id;
   const classwork = classroomId
     ? await getJson<{ assignments: { id: string }[] }>(`/classrooms/${classroomId}/classwork`)
@@ -227,7 +239,7 @@ for (const role of Object.keys(ACCOUNTS) as Role[]) {
     const over = cold.p50 > BUDGET_MS || warm.p50 > BUDGET_MS;
     if (over) failures += 1;
     console.log(
-      `${role.padEnd(8)}${shortPath(path).padEnd(60)}${fmt(cold.p50)}${fmt(cold.p95)}${fmt(cold.max)}      ${fmt(warm.p50)}${fmt(warm.p95)}${fmt(warm.max)}${over ? "   OVER BUDGET" : ""}`,
+      `${role.padEnd(10)}${shortPath(path).padEnd(60)}${fmt(cold.p50)}${fmt(cold.p95)}${fmt(cold.max)}      ${fmt(warm.p50)}${fmt(warm.p95)}${fmt(warm.max)}${over ? "   OVER BUDGET" : ""}`,
     );
   }
 }

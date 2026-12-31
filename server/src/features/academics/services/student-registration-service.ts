@@ -1,10 +1,13 @@
 import { z } from "zod";
 
+import { comparePeriods } from "@portal/shared/academics/terms";
+import { dateToDay, formatDay } from "@portal/shared/sales/dates";
+
 import type { Department, Prisma } from "@/generated/prisma/client";
 import { badRequest } from "@/http/errors";
 import { prisma } from "@/lib/prisma";
 
-import { getBatchYears } from "../lib/batches";
+import { findProgramBatch, getBatchYears } from "../lib/batches";
 import { syncChallan } from "../lib/challans";
 import { conflictError, notFoundError } from "../lib/http";
 import { syncClassroomsFor } from "../lib/offering-classrooms";
@@ -16,7 +19,7 @@ import {
   getProgrammeDiplomas,
   openRegistrationWhere,
 } from "../lib/terms";
-import { DEFAULT_CREDIT_LIMIT } from "./registration-service";
+import { DEFAULT_CREDIT_LIMIT, withRegistrationStatus } from "./registration-service";
 
 export const registerSchema = z.object({
   courseId: z.number().int("Course is required"),
@@ -24,8 +27,6 @@ export const registerSchema = z.object({
 });
 
 const PENDING_GRADES_MESSAGE = "Previous grades are not yet uploaded.";
-const SEMESTER_RANK: Record<string, number> = { SPRING: 0, SUMMER: 1, FALL: 2 };
-
 type Student = Awaited<ReturnType<typeof getSelfStudent>>;
 
 const findActiveRegistration = (now = new Date()) =>
@@ -193,9 +194,59 @@ function toOffered(
   };
 }
 
+type ProgramBatch = NonNullable<Awaited<ReturnType<typeof findProgramBatch>>>;
+
+/** Whether the batch's registration is open, and what to tell the student when it isn't. */
+function batchRegistration(batch: ProgramBatch) {
+  const registration = withRegistrationStatus(batch.registration!);
+  const open = registration.status === "ACTIVE";
+  const closed = `Registration for batch ${batch.name} closed on ${formatDay(dateToDay(registration.endDate))}. Contact an administrator.`;
+  return { registration, open, closed };
+}
+
+/**
+ * A student admitted to a program's own batch: every course offered to the
+ * batch, to register for themselves. No terms and no credit limit: the
+ * program is meant to be taken whole.
+ */
+async function getBatchCourses(student: Student, batch: ProgramBatch) {
+  const { registration, open, closed } = batchRegistration(batch);
+  if (!open) {
+    return { registrationOpen: false, message: closed, courses: [] };
+  }
+  const [offered, enrollments] = await Promise.all([
+    prisma.course.findMany({
+      where: { sectionLinks: { some: { section: { batch: batch.name } } } },
+      include: offeredInclude({ batch: batch.name }),
+      orderBy: { code: "asc" },
+    }),
+    prisma.enrollment.findMany({
+      where: { studentId: student.id, registrationId: registration.id },
+      include: { course: { select: { creditHours: true } } },
+    }),
+  ]);
+  const enrolledByCourse = new Map(enrollments.map((e) => [e.courseId, e]));
+  const home = student.enrolledSections.map((s) => s.id);
+  return {
+    registrationOpen: true,
+    registration,
+    semester: null,
+    diploma: batch.department,
+    registerBy: dateToDay(registration.endDate),
+    creditLimit: null,
+    creditsUsed: enrollments.reduce((sum, e) => sum + e.course.creditHours, 0),
+    courses: offered.map((course) => toOffered(course, student, enrolledByCourse, home, false, new Set())),
+    message: offered.length === 0 ? `${batch.department!.name} has no courses yet. Contact an administrator.` : null,
+  };
+}
+
 /** The student's registration page: what they can register for this period. */
 export async function getMyRegistration(userId: string) {
   let student = await getSelfStudent(userId);
+  const batch = await findProgramBatch(student.batch);
+  if (batch) {
+    return getBatchCourses(student, batch);
+  }
   const registration = await findActiveRegistration();
   if (!registration) {
     return { registrationOpen: false, message: "Registration is not currently open.", courses: [] };
@@ -308,6 +359,21 @@ export async function getMyRegistration(userId: string) {
 /** Registers the student for a course in a section, updates their challan and the class roster. */
 export async function registerCourse(userId: string, input: z.infer<typeof registerSchema>) {
   const student = await getSelfStudent(userId);
+  const batch = await findProgramBatch(student.batch);
+  if (batch) {
+    const { registration, open, closed } = batchRegistration(batch);
+    if (!open) {
+      throw badRequest(closed);
+    }
+    const offering = await prisma.sectionCourse.findFirst({
+      where: { ...input, section: { batch: batch.name } },
+      include: { course: { select: { id: true, code: true } } },
+    });
+    if (!offering) {
+      throw badRequest("This course isn't offered to your batch.");
+    }
+    return enroll(student.id, registration.id, offering.course, input.sectionId);
+  }
   const registration = await findActiveRegistration();
   if (!registration) {
     throw badRequest("Registration is not currently open.");
@@ -350,14 +416,7 @@ export async function registerCourse(userId: string, input: z.infer<typeof regis
     }
   }
 
-  const existing = await prisma.enrollment.findUnique({
-    where: {
-      studentId_registrationId_courseId: { studentId: student.id, registrationId: registration.id, courseId: course.id },
-    },
-  });
-  if (existing) {
-    throw conflictError("You are already registered for this course.");
-  }
+  await assertNotRegistered(student.id, registration.id, course.id);
   const [current, creditLimit] = await Promise.all([
     prisma.enrollment.findMany({
       where: { studentId: student.id, registrationId: registration.id },
@@ -372,12 +431,26 @@ export async function registerCourse(userId: string, input: z.infer<typeof regis
     );
   }
 
-  const enrollment = await prisma.enrollment.create({
-    data: { studentId: student.id, registrationId: registration.id, courseId: course.id, sectionId: input.sectionId },
+  return enroll(student.id, registration.id, course, input.sectionId);
+}
+
+async function assertNotRegistered(studentId: number, registrationId: number, courseId: number) {
+  const existing = await prisma.enrollment.findUnique({
+    where: { studentId_registrationId_courseId: { studentId, registrationId, courseId } },
   });
-  await syncChallan(student.id, registration.id);
+  if (existing) {
+    throw conflictError("You are already registered for this course.");
+  }
+}
+
+async function enroll(studentId: number, registrationId: number, course: { id: number; code: string }, sectionId: number) {
+  await assertNotRegistered(studentId, registrationId, course.id);
+  const enrollment = await prisma.enrollment.create({
+    data: { studentId, registrationId, courseId: course.id, sectionId },
+  });
+  await syncChallan(studentId, registrationId);
   // Joins the course's classroom.
-  await syncClassroomsFor([{ courseId: course.id, sectionId: input.sectionId }]);
+  await syncClassroomsFor([{ courseId: course.id, sectionId }]);
   return { enrollment, message: `Registered for ${course.code}. You've been added to its classroom.` };
 }
 
@@ -421,7 +494,7 @@ export async function getMyCourses(userId: string) {
   }
   return {
     groups: [...groups.values()].sort(
-      (a, b) => b.year - a.year || SEMESTER_RANK[b.semester] - SEMESTER_RANK[a.semester],
+      (a, b) => comparePeriods(b, a),
     ),
   };
 }

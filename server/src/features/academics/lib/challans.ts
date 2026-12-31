@@ -1,6 +1,8 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { deleteStoredUploads } from "@/lib/storage/stored-uploads";
 
-import { applyDiscount, courseTotalFee, PAYMENT_ACCOUNT_NUMBER } from "./fee";
+import { applyDiscount, courseTotalFee } from "./fee";
 
 type ChargedCourse = {
   id: number;
@@ -38,14 +40,48 @@ export function feeForCourses(courses: ChargedCourse[]): number {
   return total;
 }
 
+interface Payable {
+  amount: number;
+  payments: { amount: number; status: string }[];
+}
+export const paidOf = ({ payments }: Pick<Payable, "payments">) =>
+  payments.filter((p) => p.status === "APPROVED").reduce((sum, p) => sum + p.amount, 0);
+/** What's left to pay once approved payments are taken off. */
+export const dueOf = (challan: Payable) => Math.max(0, challan.amount - paidOf(challan));
+
+/** The receipts stored for some challans, to delete along with them. */
+export async function receiptKeys(challan: Prisma.ChallanWhereInput): Promise<string[]> {
+  const payments = await prisma.payment.findMany({ where: { challan, storageKey: { not: null } }, select: { storageKey: true } });
+  return payments.map((p) => p.storageKey!);
+}
+
+/** The challan, held until the transaction ends so nobody else can change it or its payments. */
+export async function lockChallan(tx: Prisma.TransactionClient, id: number) {
+  await tx.$queryRaw`SELECT 1 FROM "Challan" WHERE "id" = ${id} FOR UPDATE`;
+  const challan = await tx.challan.findUnique({
+    where: { id },
+    include: { payments: { select: { amount: true, status: true, storageKey: true } } },
+  });
+  return challan && { ...challan, due: dueOf(challan) };
+}
+
+/** Sets a locked challan's status from its amount and payments; returns what's due. */
+export async function refreshChallanStatus(tx: Prisma.TransactionClient, id: number): Promise<number> {
+  const { amount, payments } = await tx.challan.findUniqueOrThrow({
+    where: { id },
+    select: { amount: true, payments: { select: { amount: true, status: true } } },
+  });
+  const due = dueOf({ amount, payments });
+  const status = payments.some((p) => p.status === "PENDING") ? "PENDING_APPROVAL" : due === 0 ? "PAID" : "UNPAID";
+  await tx.challan.update({ where: { id }, data: { status } });
+  return due;
+}
+
 /**
  * Recomputes a student's challan for one registration period from the fees of
- * the courses they're registered for:
- * - an unpaid or awaiting-approval challan shows the new amount; if it went
- *   up while a payment awaits approval, it's unpaid again;
- * - a paid challan only changes when the amount goes up (an extra course),
- *   and is then unpaid for the new amount;
- * - nothing to pay means no challan (an unpaid one is removed).
+ * the courses they're registered for. It never goes below what's been paid;
+ * when it goes up after a payment, only the difference is due. Nothing to pay
+ * means no challan, unless a payment was made or awaits approval.
  */
 export async function syncChallan(studentId: number, registrationId: number): Promise<void> {
   const enrollments = await prisma.enrollment.findMany({
@@ -68,24 +104,24 @@ export async function syncChallan(studentId: number, registrationId: number): Pr
     if (existing.amount === amount) {
       return;
     }
-    if (existing.status === "PAID") {
-      if (amount > existing.amount) {
-        await prisma.challan.update({ where: { id: existing.id }, data: { amount, status: "UNPAID" } });
+    const receipts = await prisma.$transaction(async (tx) => {
+      const challan = await lockChallan(tx, existing.id);
+      if (!challan) return [];
+      if (amount === 0 && challan.payments.every((p) => p.status === "REJECTED")) {
+        await tx.challan.delete({ where: { id: challan.id } });
+        return challan.payments.flatMap((p) => p.storageKey ?? []);
       }
-      return;
-    }
-    if (amount === 0) {
-      await prisma.challan.delete({ where: { id: existing.id } });
-      return;
-    }
-    await prisma.challan.update({
-      where: { id: existing.id },
-      // A pending payment still covers a lower amount; a higher one needs paying again.
-      data: { amount, ...(amount > existing.amount ? { status: "UNPAID" } : {}) },
+      const next = Math.max(amount, paidOf(challan));
+      if (next > 0 && next !== challan.amount) {
+        await tx.challan.update({ where: { id: challan.id }, data: { amount: next } });
+        await refreshChallanStatus(tx, challan.id);
+      }
+      return [];
     });
+    await deleteStoredUploads(receipts);
   } else if (amount > 0) {
     await prisma.challan.create({
-      data: { studentId, registrationId, amount, accountNumber: PAYMENT_ACCOUNT_NUMBER },
+      data: { studentId, registrationId, amount },
     });
   }
 }

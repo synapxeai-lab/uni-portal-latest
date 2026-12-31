@@ -2,7 +2,6 @@ import type { SessionUser } from "@/auth/session";
 import {
   countArchivedClassrooms,
   listActiveClassroomIds,
-  listArchivedClassrooms,
 } from "@/features/classroom/services/classroom-service";
 import { getUpcomingDeadlines } from "@/features/classwork/services/assignment-service";
 import {
@@ -47,15 +46,15 @@ export async function getTeacherDashboard(user: SessionUser): Promise<TeacherDas
 export async function getStudentDashboard(user: SessionUser): Promise<StudentDashboardData> {
   const classroomIds = await listActiveClassroomIds(user.id);
 
-  const [archivedClassrooms, upcomingDeadlines, missingAssignmentCount] = await Promise.all([
-    listArchivedClassrooms(user),
+  const [archivedClassroomCount, upcomingDeadlines, missingAssignmentCount] = await Promise.all([
+    countArchivedClassrooms(user),
     getUpcomingDeadlines(classroomIds),
     countStudentMissingAssignments(user.id, classroomIds),
   ]);
 
   return {
     activeClassroomCount: classroomIds.length,
-    archivedClassrooms,
+    archivedClassroomCount,
     upcomingDeadlines,
     missingAssignmentCount,
   };

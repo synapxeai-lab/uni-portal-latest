@@ -3,15 +3,16 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
-import { isValidBatch } from "../lib/batches";
+import { isBatchOf } from "../lib/batches";
 import { notFoundError } from "../lib/http";
 import { badRequest } from "@/http/errors";
 import { syncStudentsForNewSection } from "../lib/section-sync";
+import { offerBatchCoursesToSection } from "./offering-service";
 import { archiveOfferingsWhere } from "../lib/offering-classrooms";
 
 export const createSectionSchema = z.object({
-  departmentId: z.number().int("Diploma is required"),
-  batch: z.string().min(1, "Batch is required").refine(isValidBatch, { message: "Select a valid batch" }),
+  departmentId: z.number().int("Program is required"),
+  batch: z.string().min(1, "Batch is required"),
 });
 
 const include = {
@@ -39,10 +40,13 @@ export async function getSection(id: number) {
 }
 
 /** Adds the next free lettered section (A-Z) to a diploma's batch. */
-export async function createSection(input: z.infer<typeof createSectionSchema>) {
+export async function createSection(input: z.infer<typeof createSectionSchema>, actorId: string | null) {
   const department = await prisma.department.findUnique({ where: { id: input.departmentId } });
   if (!department) {
-    throw notFoundError("Diploma not found.");
+    throw notFoundError("Program not found.");
+  }
+  if (!(await isBatchOf(input.departmentId, input.batch))) {
+    throw badRequest("Select a valid batch", { batch: ["Select a valid batch"] });
   }
   const existing = await prisma.section.findMany({
     where: { departmentId: input.departmentId, batch: input.batch },
@@ -60,6 +64,7 @@ export async function createSection(input: z.infer<typeof createSectionSchema>) 
   });
   // Students whose diploma/batch/section already match are linked right away.
   await syncStudentsForNewSection(section);
+  await offerBatchCoursesToSection(section, actorId);
   return getSection(section.id);
 }
 

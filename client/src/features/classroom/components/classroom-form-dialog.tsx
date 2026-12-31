@@ -91,7 +91,7 @@ export function ClassroomFormDialog({
                 autoFocus
               />
               {fieldErrors?.title ? (
-                <p className="text-xs text-destructive">{fieldErrors.title[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.title[0]}</p>
               ) : null}
             </div>
 
@@ -106,7 +106,7 @@ export function ClassroomFormDialog({
                   maxLength={50}
                 />
                 {fieldErrors?.section ? (
-                  <p className="text-xs text-destructive">{fieldErrors.section[0]}</p>
+                  <p data-error className="text-xs text-destructive">{fieldErrors.section[0]}</p>
                 ) : null}
               </div>
               <div className="flex flex-col gap-1.5">
@@ -118,7 +118,7 @@ export function ClassroomFormDialog({
                   maxLength={100}
                 />
                 {fieldErrors?.subject ? (
-                  <p className="text-xs text-destructive">{fieldErrors.subject[0]}</p>
+                  <p data-error className="text-xs text-destructive">{fieldErrors.subject[0]}</p>
                 ) : null}
               </div>
             </div>
@@ -133,7 +133,7 @@ export function ClassroomFormDialog({
                 rows={3}
               />
               {fieldErrors?.description ? (
-                <p className="text-xs text-destructive">{fieldErrors.description[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.description[0]}</p>
               ) : null}
             </div>
 

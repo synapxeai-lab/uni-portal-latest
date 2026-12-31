@@ -2,6 +2,7 @@ import { generateTemporaryPassword } from "@/lib/auth/generate-password";
 import { passwordFields } from "@/lib/auth/password";
 import { invalidateUser } from "@/lib/cache/tags";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { UserRole, UserStatus } from "@/generated/prisma/enums";
 
 /**
@@ -25,8 +26,9 @@ export interface CreatedLogin {
 export async function ensureLoginFor(
   profile: { name: string; email: string },
   role: UserRole,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<{ userId: string | null; login: CreatedLogin | null }> {
-  const existing = await prisma.user.findFirst({
+  const existing = await db.user.findFirst({
     where: { email: { equals: profile.email, mode: "insensitive" } },
     include: { teacherProfile: { select: { id: true } }, studentProfile: { select: { id: true } } },
   });
@@ -40,7 +42,7 @@ export async function ensureLoginFor(
   }
 
   const password = generateTemporaryPassword(10);
-  const user = await prisma.user.create({
+  const user = await db.user.create({
     data: {
       name: profile.name,
       email: profile.email,

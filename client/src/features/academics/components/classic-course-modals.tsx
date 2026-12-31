@@ -18,7 +18,7 @@ import {
 } from "@/components/classic/classic";
 import { cn } from "@/lib/utils";
 
-import { universityAction } from "../api";
+import { universityAction, useDepartments, useProgrammeCategories } from "../api";
 import type { CourseDetail, ExtraFee, SchemeEntry } from "../types";
 
 /** Exact replicas of the old University Portal's course modals: assessment scheme and extra fee. */
@@ -507,7 +507,7 @@ export function ClassicCourseModal({
     e.preventDefault();
     const errs: CourseErrors = {};
     if (isEdit ? !form.departmentId : form.departmentIds.length === 0) {
-      errs.departmentId = isEdit ? "Diploma is required" : "Select at least one diploma";
+      errs.departmentId = isEdit ? "Program is required" : "Select at least one program";
     }
     if (!form.name.trim()) errs.name = "Course name is required";
     if (!form.code.trim()) errs.code = "Course code is required";
@@ -536,7 +536,7 @@ export function ClassicCourseModal({
     setLoading(false);
     if (result.status !== "success") return setApiErr(result.message || "Something went wrong. Please try again.");
     const copies = (result.data as { courses?: unknown[] } | undefined)?.courses?.length ?? 1;
-    const action = isEdit ? "updated" : copies > 1 ? `added to ${copies} programmes` : "created";
+    const action = isEdit ? "updated" : copies > 1 ? `added to ${copies} programs` : "created";
     toast.success(`Course ${payload.name} ${action} successfully.`);
     onClose();
   }
@@ -571,7 +571,7 @@ export function ClassicCourseModal({
         <div className="grid grid-cols-3 gap-x-4 max-[900px]:grid-cols-2 max-[560px]:grid-cols-1">
           {!isEdit ? (
             <FormGroup className="col-span-full">
-              <FormLabel required>Diplomas</FormLabel>
+              <FormLabel required>Programs</FormLabel>
               <div
                 className={cn(
                   "flex max-h-[240px] flex-col gap-[0.6rem] overflow-y-auto rounded-md border border-border px-3 py-[0.6rem]",
@@ -601,13 +601,13 @@ export function ClassicCourseModal({
                   </fieldset>
                 ))}
               </div>
-              <FieldHint>Tick every programme this course is part of; each gets its own copy.</FieldHint>
+              <FieldHint>Tick every program this course is part of; each gets its own copy.</FieldHint>
               <FieldError>{errors.departmentId}</FieldError>
             </FormGroup>
           ) : (
             <FormGroup>
               <FormLabel htmlFor="course-department" required>
-                Diploma
+                Program
               </FormLabel>
               <Select
                 id="course-department"
@@ -690,4 +690,22 @@ export function ClassicCourseModal({
       </form>
     </ClassicModal>
   );
+}
+
+/** The same form where the page hasn't loaded the programs: edits `course`, or adds one with `departmentId` ticked. */
+export function CourseFormModal({
+  departmentId,
+  course,
+  onClose,
+}: {
+  departmentId: number;
+  course?: React.ComponentProps<typeof ClassicCourseModal>["course"];
+  onClose: () => void;
+}) {
+  const departments = useDepartments().data?.departments;
+  const categories = useProgrammeCategories().data?.categories;
+  if (!departments || !categories) return null;
+  // Adding ticks the first program in the list.
+  const ordered = [...departments.filter((d) => d.id === departmentId), ...departments.filter((d) => d.id !== departmentId)];
+  return <ClassicCourseModal departments={course ? departments : ordered} categories={categories} course={course} onClose={onClose} />;
 }

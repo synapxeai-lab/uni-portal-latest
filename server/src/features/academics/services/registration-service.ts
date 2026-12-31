@@ -1,9 +1,12 @@
 import { z } from "zod";
 
+import type { Registration } from "@/generated/prisma/client";
 import { badRequest } from "@/http/errors";
 import { prisma } from "@/lib/prisma";
+import { deleteStoredUploads } from "@/lib/storage/stored-uploads";
 
 import { isValidBatch } from "../lib/batches";
+import { receiptKeys } from "../lib/challans";
 import { conflictError, notFoundError } from "../lib/http";
 import { syncClassroomsFor } from "../lib/offering-classrooms";
 import {
@@ -17,6 +20,10 @@ import {
 
 /** A batch registers under this cap unless an admin overrides it for the period. */
 export const DEFAULT_CREDIT_LIMIT = 40;
+
+// Everything here is about the terms every program shares. A program's batch has
+// its own registration, changed with the batch (program-batch-service.ts).
+const SHARED = { batchId: null };
 
 const label = (semester: string) => semester.charAt(0) + semester.slice(1).toLowerCase();
 
@@ -79,6 +86,7 @@ const include = {
 
 export async function listRegistrations() {
   const registrations = await prisma.registration.findMany({
+    where: SHARED,
     include,
     orderBy: [{ year: "desc" }, { startDate: "desc" }],
   });
@@ -95,12 +103,12 @@ export async function currentPeriods() {
   const latestFirst = [{ year: "desc" as const }, { startDate: "desc" as const }];
   const [running, unended, open, latest] = await Promise.all([
     prisma.registration.findFirst({
-      where: { semesterStart: { lte: now }, semesterEnd: { gte: startOfDay(now) }, semesterEndedAt: null },
+      where: { ...SHARED, semesterStart: { lte: now }, semesterEnd: { gte: startOfDay(now) }, semesterEndedAt: null },
       orderBy: { semesterStart: "desc" },
     }),
-    prisma.registration.findFirst({ where: { semesterEndedAt: null }, orderBy: latestFirst }),
+    prisma.registration.findFirst({ where: { ...SHARED, semesterEndedAt: null }, orderBy: latestFirst }),
     prisma.registration.findFirst({ where: openRegistrationWhere(now), orderBy: { startDate: "desc" } }),
-    prisma.registration.findFirst({ orderBy: latestFirst }),
+    prisma.registration.findFirst({ where: SHARED, orderBy: latestFirst }),
   ]);
   const semester = running ?? unended;
   const registration = open ?? latest;
@@ -111,16 +119,25 @@ export async function currentPeriods() {
       semesterStart: semester.semesterStart,
       semesterEnd: semester.semesterEnd,
     },
-    registration: registration && (() => {
-      const { semester: s, year, startDate, endDate, closedAt, status } = withRegistrationStatus(registration);
-      return { semester: s, year, startDate, endDate, closedAt, status };
-    })(),
+    registration: registration && windowOf(registration),
   };
+}
+
+function windowOf(registration: RegistrationRow & { semester: string; year: number }) {
+  const { semester, year, startDate, endDate, closedAt, status } = withRegistrationStatus(registration);
+  return { semester, year, startDate, endDate, closedAt, status };
+}
+
+/** The same for a student of a program's own batch: that batch and its registration. */
+export function batchPeriods(registration: Registration) {
+  const { semester, year, semesterStart, semesterEnd } = registration;
+  return { semester: { semester, year, semesterStart, semesterEnd }, registration: windowOf(registration) };
 }
 
 async function assertNoOverlap(semesterStart: Date, semesterEnd: Date, exceptId?: number) {
   const other = await prisma.registration.findFirst({
     where: {
+      ...SHARED,
       ...(exceptId ? { id: { not: exceptId } } : {}),
       semesterEndedAt: null,
       semesterStart: { lte: semesterEnd },
@@ -139,7 +156,7 @@ export async function startRegistration(input: z.infer<typeof startRegistrationS
     throw conflictError(`A registration for ${label(input.semester)} ${year} already exists.`);
   }
   const unended = await prisma.registration.findFirst({
-    where: { semesterEndedAt: null },
+    where: { ...SHARED, semesterEndedAt: null },
     orderBy: [{ year: "desc" }, { startDate: "desc" }],
   });
   if (unended) {
@@ -153,7 +170,7 @@ export async function startRegistration(input: z.infer<typeof startRegistrationS
 }
 
 async function findRegistration(id: number) {
-  const registration = await prisma.registration.findUnique({ where: { id } });
+  const registration = await prisma.registration.findFirst({ where: { ...SHARED, id } });
   if (!registration) {
     throw notFoundError("Registration not found.");
   }
@@ -189,14 +206,14 @@ export async function endSemester(id: number) {
 
 /**
  * Deletes a registration with its enrollments (attendance, marks), challans
- * and limits; refused once a challan is paid. Classroom rosters follow.
+ * and limits; refused once a challan has a payment. Classroom rosters follow.
  */
 export async function deleteRegistration(id: number) {
   const existing = await findRegistration(id);
-  const paid = await prisma.challan.count({ where: { registrationId: id, status: "PAID" } });
+  const paid = await prisma.challan.count({ where: { registrationId: id, payments: { some: { status: { not: "REJECTED" } } } } });
   if (paid > 0) {
     throw badRequest(
-      `${label(existing.semester)} ${existing.year} can't be deleted: ${paid} fee challan${paid === 1 ? " has" : "s have"} been paid.`,
+      `${label(existing.semester)} ${existing.year} can't be deleted: ${paid} fee challan${paid === 1 ? " has" : "s have"} a payment.`,
     );
   }
   const pairs = await prisma.enrollment.findMany({
@@ -204,7 +221,9 @@ export async function deleteRegistration(id: number) {
     select: { courseId: true, sectionId: true },
     distinct: ["courseId", "sectionId"],
   });
+  const receipts = await receiptKeys({ registrationId: id });
   await prisma.registration.delete({ where: { id } });
+  await deleteStoredUploads(receipts);
   await syncClassroomsFor(pairs);
   return existing;
 }

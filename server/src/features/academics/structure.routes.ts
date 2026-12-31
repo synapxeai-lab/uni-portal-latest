@@ -3,7 +3,7 @@ import { Router } from "express";
 import { parseInput } from "@/http/validate";
 import { cached } from "@/lib/cache/tagged-cache";
 import { CacheTags, CacheTtl, invalidateUniversity } from "@/lib/cache/tags";
-import { requireAdmin } from "@/middleware/auth";
+import { currentUser, requireAdmin } from "@/middleware/auth";
 
 import { getBatchDetails } from "./lib/batches";
 import { done, intParam, intQuery, parseInputAsync, strQuery } from "./lib/http";
@@ -11,6 +11,7 @@ import { listCategories } from "./lib/programme-categories";
 import * as batchService from "./services/batch-service";
 import * as courseService from "./services/course-service";
 import * as departmentService from "./services/department-service";
+import * as programBatchService from "./services/program-batch-service";
 import * as programmeService from "./services/programme-service";
 import { syncChallansForCourses, syncChallansForDiploma } from "./services/fee-service";
 import * as sectionService from "./services/section-service";
@@ -87,6 +88,36 @@ structureRouter.delete("/batches/:name", requireAdmin, async (req, res) => {
   done(res, result);
 });
 
+// ---- Programs' own batches (2027-ABS-01) ------------------------------------------------
+
+structureRouter.get("/program-batches", requireAdmin, async (_req, res) => {
+  res.json({ batches: await read("program-batches", programBatchService.listProgramBatches) });
+});
+
+structureRouter.post("/program-batches", requireAdmin, async (req, res) => {
+  const result = await programBatchService.createProgramBatch(
+    parseInput(programBatchService.createProgramBatchSchema, req.body),
+    currentUser(req).id,
+  );
+  invalidateUniversity();
+  done(res, result, 201);
+});
+
+structureRouter.put("/program-batches/:name", requireAdmin, async (req, res) => {
+  const result = await programBatchService.updateProgramBatch(
+    String(req.params.name),
+    parseInput(programBatchService.updateProgramBatchSchema, req.body),
+  );
+  invalidateUniversity();
+  done(res, result);
+});
+
+structureRouter.delete("/program-batches/:name", requireAdmin, async (req, res) => {
+  const result = await programBatchService.deleteProgramBatch(String(req.params.name));
+  invalidateUniversity();
+  done(res, result);
+});
+
 // ---- Diplomas (departments) ---------------------------------------------------------
 
 structureRouter.get("/departments", requireAdmin, async (req, res) => {
@@ -99,7 +130,7 @@ structureRouter.get("/departments", requireAdmin, async (req, res) => {
 });
 
 structureRouter.get("/departments/:id", requireAdmin, async (req, res) => {
-  const id = intParam(req, "id", "diploma ID");
+  const id = intParam(req, "id", "program ID");
   res.json({ department: await read(`department:${id}`, () => departmentService.getDepartment(id)) });
 });
 
@@ -108,24 +139,24 @@ structureRouter.post("/departments", requireAdmin, async (req, res) => {
     await parseInputAsync(departmentService.createDepartmentSchema, req.body),
   );
   invalidateUniversity();
-  done(res, { department, message: "Diploma created with Sections A and B in every batch." }, 201);
+  done(res, { department, message: `${department.name} added. Now add its courses.` }, 201);
 });
 
 structureRouter.put("/departments/:id", requireAdmin, async (req, res) => {
   const department = await departmentService.updateDepartment(
-    intParam(req, "id", "diploma ID"),
+    intParam(req, "id", "program ID"),
     await parseInputAsync(departmentService.updateDepartmentSchema, req.body),
   );
   // A new whole-diploma discount changes what its students owe.
   await syncChallansForDiploma(department.id);
   invalidateUniversity();
-  done(res, { department, message: "Diploma updated." });
+  done(res, { department, message: "Program updated." });
 });
 
 structureRouter.delete("/departments/:id", requireAdmin, async (req, res) => {
-  await departmentService.deleteDepartment(intParam(req, "id", "diploma ID"));
+  await departmentService.deleteDepartment(intParam(req, "id", "program ID"));
   invalidateUniversity();
-  done(res, { message: "Diploma deleted." });
+  done(res, { message: "Program deleted." });
 });
 
 // ---- Courses ------------------------------------------------------------------------
@@ -149,7 +180,7 @@ structureRouter.get("/courses/:id", requireAdmin, async (req, res) => {
 });
 
 structureRouter.post("/courses", requireAdmin, async (req, res) => {
-  const courses = await courseService.createCourse(parseInput(courseService.createCourseSchema, req.body));
+  const courses = await courseService.createCourse(parseInput(courseService.createCourseSchema, req.body), currentUser(req).id);
   invalidateUniversity();
   done(
     res,
@@ -157,7 +188,7 @@ structureRouter.post("/courses", requireAdmin, async (req, res) => {
       course: courses[0],
       courses,
       message:
-        courses.length === 1 ? "Course created." : `Course added to ${courses.length} diplomas.`,
+        courses.length === 1 ? "Course created." : `Course added to ${courses.length} programs.`,
     },
     201,
   );
@@ -168,6 +199,7 @@ structureRouter.post("/courses/:id/copy", requireAdmin, async (req, res) => {
   const { course, department } = await courseService.copyCourse(
     intParam(req, "id", "course ID"),
     departmentId,
+    currentUser(req).id,
   );
   invalidateUniversity();
   done(res, { course, message: `${course.name} added to ${department.name}.` }, 201);
@@ -177,6 +209,7 @@ structureRouter.put("/courses/:id", requireAdmin, async (req, res) => {
   const course = await courseService.updateCourse(
     intParam(req, "id", "course ID"),
     parseInput(courseService.updateCourseSchema, req.body),
+    currentUser(req).id,
   );
   await syncChallansForCourses([course.id]);
   invalidateUniversity();
@@ -228,7 +261,8 @@ structureRouter.get("/sections/:id", requireAdmin, async (req, res) => {
 
 structureRouter.post("/sections", requireAdmin, async (req, res) => {
   const section = await sectionService.createSection(
-    await parseInputAsync(sectionService.createSectionSchema, req.body),
+    parseInput(sectionService.createSectionSchema, req.body),
+    currentUser(req).id,
   );
   invalidateUniversity();
   done(res, { section, message: `Section ${section.label} added.` }, 201);

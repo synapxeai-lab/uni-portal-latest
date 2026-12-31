@@ -45,7 +45,7 @@ export default function DiplomaSectionsPage() {
 
   return (
     <PageContainer className="gap-0">
-      <BackLink fallback={`/admin/diplomas/${id}`}>Back to {department?.name ?? "diploma"}</BackLink>
+      <BackLink fallback={`/admin/diplomas/${id}`}>Back to {department?.name ?? "program"}</BackLink>
       <div className="mt-4">
         <QueryView query={query} loading={<ListSkeleton rows={6} />}>
           {({ department: d }) => {

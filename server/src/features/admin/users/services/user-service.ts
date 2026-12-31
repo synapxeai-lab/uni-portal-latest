@@ -1,3 +1,5 @@
+import { isSalesRole } from "@portal/shared/enums";
+
 import type { SessionUser } from "@/auth/session";
 import { generateTemporaryPassword } from "@/lib/auth/generate-password";
 import { passwordFields } from "@/lib/auth/password";
@@ -54,7 +56,7 @@ function toSummary(user: UserSummaryRow): AdminUserSummary {
     // Teachers and students need their academic record (Teachers / Students
     // pages) before their courses, registration and fees work.
     academicRecord:
-      user.role === "ADMIN" ? null : Boolean(user.teacherProfile ?? user.studentProfile),
+      user.role === "ADMIN" || isSalesRole(user.role) ? null : Boolean(user.teacherProfile ?? user.studentProfile),
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };

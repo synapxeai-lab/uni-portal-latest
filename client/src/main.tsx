@@ -12,9 +12,11 @@ import "./styles/globals.css";
 import { AppRoutes } from "./app/routes";
 import { AppToaster } from "./components/theme/app-toaster";
 import { installAuthInterceptor } from "./lib/auth-interceptor";
+import { installFormErrorFocus } from "./lib/form-errors";
 import { queryClient } from "./lib/query-client";
 
 installAuthInterceptor();
+installFormErrorFocus();
 
 // After a deploy, a tab still running the previous build asks for lazy page
 // chunks whose hashed files no longer exist. Reload once to pick up the new

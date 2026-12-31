@@ -153,7 +153,7 @@ export function InvitationDialog({
                 autoFocus
               />
               {fieldErrors?.email ? (
-                <p className="text-xs text-destructive">{fieldErrors.email[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.email[0]}</p>
               ) : null}
             </div>
 

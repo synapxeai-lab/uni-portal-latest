@@ -44,15 +44,18 @@ Open **http://localhost:5180** and sign in:
 | Teacher | ayesha.khan@eithm.edu.pk | Teacher@123 |
 | Teacher (visiting) | bilal.ahmed@eithm.edu.pk | Teacher@123 |
 | Student | ali.raza@eithm.edu.pk | Student@123 |
+| Sales Lead | hira.sales@eithm.edu.pk | Sales@12345 |
+| Sales Member | umer.sales@eithm.edu.pk | Sales@12345 |
 
-The other demo accounts are listed in `server/prisma/seed/accounts.ts`. To create just the sign-in accounts (admin, teachers, students) without the rest of the demo data, run `docker compose exec server npm run seed:users`. Add `-- --reset-passwords` to set existing accounts back to their listed passwords.
+The other demo accounts are listed in `server/prisma/seed/accounts.ts`. To create just the sign-in accounts (admin, teachers, students, sales) without the rest of the demo data, run `docker compose exec server npm run seed:users`. Add `-- --reset-passwords` to set existing accounts back to their listed passwords.
 
 The seed only adds data and can be re-run at any time. It creates:
 
 - a Tourism & Hospitality Management programme with two diplomas;
 - teachers and students;
 - an open Fall registration;
-- course classrooms with demo classwork, plus attendance, marks and challans.
+- course classrooms with demo classwork, plus attendance, marks and challans;
+- sample sales leads and targets.
 
 The stack uses its own host ports, so it runs alongside the two legacy apps: database 5440, API 4040, web 5180.
 
@@ -94,20 +97,27 @@ What the import does:
 - My courses;
 - each course's classroom (stream, classwork, submissions, their attendance and marks);
 - to-do list, calendar and timetable;
-- attendance, marks, transcript, and a printable fee challan (report payment, admin approves).
+- attendance, marks (with their own checked papers), transcript, and a printable fee challan (send the payment receipt, admin approves or rejects it).
 
 **Teachers**
 - dashboard listing the course sections they teach, with direct links to each classroom's stream, attendance and marks;
-- in each classroom: take attendance, keep the marks sheet (assessment items, marks entry, grading criteria, grade overrides), and use GCR's classwork, grading and review queue;
+- in each classroom: take attendance, keep the marks sheet (assessment items, marks entry, question papers and checked papers, grading criteria, grade overrides), and use GCR's classwork, grading and review queue;
 - generate and release grades for their own courses;
 - calendar and timetable.
 
+**Sales Members, Sales Leads** (and admins)
+- a sales dashboard for any week, month or period: leads generated, matured (admitted), conversion and lost, by stage, source and team member, with monthly targets. Sales Leads and admins see the whole team, members their own numbers. None of it appears on the main dashboard;
+- leads as a list or a drag-and-drop board, with follow-ups, call notes, and Excel import and export. Everyone sees every lead; only its owner, a Sales Lead or an admin can change it;
+- a Sales Lead also reassigns leads and sets targets. Only admins delete leads, admit students and open submitted documents;
+- a private admission link per lead: the family fills in the student's details and documents without a login (7 days, one submission). An admin admits the student, which creates the student record and login, or sends the form back;
+- Sales logins can open nothing else (`confineSales` in `server/src/middleware/auth.ts`), and never the submitted documents.
+
 **Admins**
 - **University:**
-  - programmes and diplomas, courses (fees, extra fees, assessment schemes), batches and sections;
-  - teachers and students (logins are created automatically);
+  - programmes and diplomas, courses (fees, extra fees, assessment schemes), each program's batches (one per run, e.g. `2027-ABS-01`) and sections; a student admitted to a batch is offered all its courses and registers for them up to the batch's last day to register;
+  - teachers and students (logins are created automatically), with each student's photo, CNIC images and certificates (admin only);
   - offering courses and assigning teachers (each offering gets its classroom);
-  - registration periods and credit limits, attendance overview, grade generation and release, fee challans and teachers' pay.
+  - registration periods and credit limits, attendance overview, grade generation and release, fee challans (review receipts, record cash) and teachers' pay.
 - **Platform:**
   - users (including viewing a user's password);
   - classrooms, timetable clashes, audit logs and settings.
@@ -125,6 +135,8 @@ docker compose exec server npm run latency
 ```
 
 This signs in as each role and times every page-load endpoint, cold (uncached) and warm, and fails if any median exceeds 100 ms. On the imported plus demo data, the slowest uncached median is about 14 ms and cached responses take 1–10 ms. Every response carries a `Server-Timing` header, and requests slower than 100 ms are logged.
+
+The admission link is a public page, so families can open it only when the portal is hosted on a public HTTPS address.
 
 ## Tests and checks
 

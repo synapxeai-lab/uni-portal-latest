@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { ChevronRight, ClipboardList, Link2, Plus, Scale, Trash2 } from "lucide-react";
 
 import { PageContainer } from "@/components/page/page-container";
@@ -24,6 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { QueryView } from "@/app/route-states";
 import { useSession } from "@/lib/auth";
 import { useParams, useRouter, useSearchParams } from "@/lib/navigation";
+import { type AssessmentFile, AssessmentFilePanel, FilesToggle } from "@/features/academics/components/assessment-files";
 import { FormDialog } from "@/features/academics/components/form-dialog";
 import {
   FirstOfferingRedirect,
@@ -43,6 +44,8 @@ interface Assessment {
   weightage: number | null;
   /** The classroom assignment whose returned grades fill this item, if linked. */
   assignment: { id: string; title: string; status: "DRAFT" | "SCHEDULED" | "PUBLISHED" | "CLOSED" } | null;
+  /** The assessment's own files, and with an enrollmentId students' checked papers. */
+  files: AssessmentFile[];
 }
 interface Category {
   id: number;
@@ -94,6 +97,11 @@ const schemeNote = (sheet: Sheet) =>
     : sheet.hasScheme
       ? `The scheme covers ${sheet.totalWeightage}% so far; percentages use raw totals until it reaches 100%.`
       : "No assessment scheme yet - an administrator sets it on the course page.";
+
+const ASSESSMENT_FILES_HINT = "Question paper, answer key... Students don't see these.";
+const paperHint = (a: Assessment) =>
+  isUnreleased(a) ? "The student can open these once the assignment is published." : "The student can open these on their Marks page.";
+const paperOf = (a: Assessment, enrollmentId: number) => a.files.filter((f) => f.enrollmentId === enrollmentId);
 
 const pct = (n: number) => `${Math.round(n * 100) / 100}%`;
 
@@ -219,19 +227,13 @@ function GradingDialog({ path, grading, onClose }: { path: string; grading: Shee
 function AssessmentDialog({ assessment, sheet, onClose }: { assessment: Assessment; sheet: Sheet; onClose: () => void }) {
   const category = sheet.categories.find((c) => c.assessments.some((a) => a.id === assessment.id))!;
   const left = weightageLeft(category, assessment);
-  const [values, setValues] = useState<Record<number, string>>({});
+  // Only the boxes the teacher changed, so the sheet refreshing (a file was attached) never undoes typing.
+  const [edits, setEdits] = useState<Record<number, string>>({});
+  const [openFiles, setOpenFiles] = useState<number | null>(null);
   const [total, setTotal] = useState(String(assessment.totalMarks));
   const [weightage, setWeightage] = useState(assessment.weightage === null ? "" : String(assessment.weightage));
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    setValues(
-      Object.fromEntries(
-        sheet.students.map((s) => [s.enrollmentId, s.marks[assessment.id] === null ? "" : String(s.marks[assessment.id])]),
-      ),
-    );
-  }, [assessment.id, sheet.students]);
 
   async function save() {
     setSaving(true);
@@ -245,10 +247,10 @@ function AssessmentDialog({ assessment, sheet, onClose }: { assessment: Assessme
         return;
       }
     }
-    // Only the boxes the teacher changed: a new total re-scales linked classwork marks on the server,
+    // Untouched boxes aren't sent: a new total re-scales linked classwork marks on the server,
     // and re-sending the old values would undo that.
     const before = new Map(sheet.students.map((s) => [s.enrollmentId, s.marks[assessment.id] ?? null]));
-    const records = Object.entries(values)
+    const records = Object.entries(edits)
       .map(([enrollmentId, value]) => ({ enrollmentId: Number(enrollmentId), obtained: value === "" ? null : Number(value) }))
       .filter((r) => r.obtained !== before.get(r.enrollmentId));
     const ok =
@@ -293,25 +295,53 @@ function AssessmentDialog({ assessment, sheet, onClose }: { assessment: Assessme
             ) : null}
           </div>
           <p className="-mt-2 text-xs text-muted-foreground">{weightageHint(category, left)}</p>
+          <div className="flex flex-col gap-1.5">
+            <Label>Assessment files</Label>
+            <AssessmentFilePanel
+              assessmentId={assessment.id}
+              files={assessment.files.filter((f) => f.enrollmentId === null)}
+              hint={ASSESSMENT_FILES_HINT}
+            />
+          </div>
           <div className="flex flex-col divide-y divide-border">
-            {sheet.students.map((s) => (
-              <label key={s.enrollmentId} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="flex flex-col">
-                  <span className="font-semibold">{s.student.name}</span>
-                  <span className="font-mono text-xs text-muted-foreground">{s.student.rollNo}</span>
-                </span>
-                <Input
-                  type="number"
-                  min={0}
-                  max={Number(total)}
-                  step={0.5}
-                  className="w-24"
-                  aria-label={`Marks for ${s.student.name}`}
-                  value={values[s.enrollmentId] ?? ""}
-                  onChange={(e) => setValues((current) => ({ ...current, [s.enrollmentId]: e.target.value }))}
-                />
-              </label>
-            ))}
+            {sheet.students.map((s) => {
+              const paper = paperOf(assessment, s.enrollmentId);
+              const open = openFiles === s.enrollmentId;
+              return (
+                <div key={s.enrollmentId} className="flex flex-col gap-2 py-2 text-sm">
+                  <div className="flex items-center gap-2">
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="font-semibold">{s.student.name}</span>
+                      <span className="font-mono text-xs text-muted-foreground">{s.student.rollNo}</span>
+                    </span>
+                    <FilesToggle
+                      count={paper.length}
+                      open={open}
+                      label={`Files for ${s.student.name}`}
+                      onClick={() => setOpenFiles(open ? null : s.enrollmentId)}
+                    />
+                    <Input
+                      type="number"
+                      min={0}
+                      max={Number(total)}
+                      step={0.5}
+                      className="w-24 shrink-0"
+                      aria-label={`Marks for ${s.student.name}`}
+                      value={edits[s.enrollmentId] ?? s.marks[assessment.id] ?? ""}
+                      onChange={(e) => setEdits((current) => ({ ...current, [s.enrollmentId]: e.target.value }))}
+                    />
+                  </div>
+                  {open ? (
+                    <AssessmentFilePanel
+                      assessmentId={assessment.id}
+                      enrollmentId={s.enrollmentId}
+                      files={paper}
+                      hint={paperHint(assessment)}
+                    />
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
           <DialogFooter className="gap-2 sm:justify-between">
             {assessment.assignment ? (
@@ -332,7 +362,7 @@ function AssessmentDialog({ assessment, sheet, onClose }: { assessment: Assessme
         open={deleting}
         onOpenChange={setDeleting}
         title={`Delete ${assessment.title}?`}
-        description="Its marks are deleted for every student."
+        description="Its marks and attached files are deleted for every student."
         confirmLabel="Delete"
         destructive
         onConfirm={async () => {
@@ -406,9 +436,11 @@ function StudentsView({ sheet, path }: { sheet: Sheet; path: string }) {
 
 /** By assessment view: the categories with their items, and every student's marks in one grid. */
 function AssessmentsView({ sheet }: { sheet: Sheet }) {
-  const [editing, setEditing] = useState<Assessment | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [adding, setAdding] = useState<Category | null>(null);
   const assessments = sheet.categories.flatMap((c) => c.assessments);
+  // Looked up by id, so the open dialog follows the sheet as files are attached.
+  const editing = assessments.find((a) => a.id === editingId);
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -436,7 +468,7 @@ function AssessmentsView({ sheet }: { sheet: Sheet }) {
                 {category.assessments.map((a) => (
                   <button
                     key={a.id}
-                    onClick={() => setEditing(a)}
+                    onClick={() => setEditingId(a.id)}
                     className="rounded-md border border-border px-2 py-1 text-xs font-semibold hover:border-gold hover:bg-accent"
                     title={a.assignment ? `From classwork: ${a.assignment.title}` : undefined}
                   >
@@ -459,7 +491,7 @@ function AssessmentsView({ sheet }: { sheet: Sheet }) {
                 <TableHead>Student</TableHead>
                 {assessments.map((a) => (
                   <TableHead key={a.id} className="text-right">
-                    <button onClick={() => setEditing(a)}>
+                    <button onClick={() => setEditingId(a.id)}>
                       {a.title}
                     </button>
                   </TableHead>
@@ -492,7 +524,7 @@ function AssessmentsView({ sheet }: { sheet: Sheet }) {
           </Table>
         </TableCard>
       )}
-      {editing ? <AssessmentDialog assessment={editing} sheet={sheet} onClose={() => setEditing(null)} /> : null}
+      {editing ? <AssessmentDialog assessment={editing} sheet={sheet} onClose={() => setEditingId(null)} /> : null}
       <AddItemDialog category={adding} sheet={sheet} onClose={() => setAdding(null)} />
     </div>
   );
@@ -500,24 +532,21 @@ function AssessmentsView({ sheet }: { sheet: Sheet }) {
 
 /** One student's marksheet: every category of the scheme with its items, and a marks box for each. */
 function Marksheet({ sheet, row, path, isAdmin }: { sheet: Sheet; row: StudentRow; path: string; isAdmin: boolean }) {
-  const [values, setValues] = useState<Record<number, string>>({});
+  // Only the boxes the teacher changed, so the sheet refreshing (a file was attached) never undoes typing.
+  const [edits, setEdits] = useState<Record<number, string>>({});
   const [saving, setSaving] = useState(false);
   const [adding, setAdding] = useState<Category | null>(null);
   const index = sheet.students.findIndex((s) => s.enrollmentId === row.enrollmentId);
   const previous = sheet.students[index - 1];
   const next = sheet.students[index + 1];
 
-  useEffect(() => {
-    setValues(Object.fromEntries(Object.entries(row.marks).map(([id, value]) => [id, value === null ? "" : String(value)])));
-  }, [row.marks]);
-
-  const changed = Object.entries(values)
+  const changed = Object.entries(edits)
     .map(([id, value]) => ({ assessmentId: Number(id), obtained: value === "" ? null : Number(value) }))
     .filter((r) => r.obtained !== (row.marks[r.assessmentId] ?? null));
 
   async function save() {
     setSaving(true);
-    await runAction(universityAction("put", `/marks/enrollments/${row.enrollmentId}/marks`, { records: changed }));
+    if (await runAction(universityAction("put", `/marks/enrollments/${row.enrollmentId}/marks`, { records: changed }))) setEdits({});
     setSaving(false);
   }
 
@@ -598,8 +627,9 @@ function Marksheet({ sheet, row, path, isAdmin }: { sheet: Sheet; row: StudentRo
                 <CategoryRows
                   key={category.id}
                   category={category}
-                  values={values}
-                  onChange={(id, value) => setValues((current) => ({ ...current, [id]: value }))}
+                  row={row}
+                  edits={edits}
+                  onChange={(id, value) => setEdits((current) => ({ ...current, [id]: value }))}
                   onAdd={() => setAdding(category)}
                 />
               ))}
@@ -619,15 +649,18 @@ function Marksheet({ sheet, row, path, isAdmin }: { sheet: Sheet; row: StudentRo
 
 function CategoryRows({
   category,
-  values,
+  row,
+  edits,
   onChange,
   onAdd,
 }: {
   category: Category;
-  values: Record<number, string>;
+  row: StudentRow;
+  edits: Record<number, string>;
   onChange: (assessmentId: number, value: string) => void;
   onAdd: () => void;
 }) {
+  const [openFiles, setOpenFiles] = useState<number | null>(null);
   const canAdd = !(category.singleAssessment && category.assessments.length > 0);
   return (
     <>
@@ -653,34 +686,58 @@ function CategoryRows({
           </TableCell>
         </TableRow>
       ) : (
-        category.assessments.map((a) => (
-          <TableRow key={a.id}>
-            <TableCell className="pl-6">
-              {a.title}
-              <span className="text-xs">
-                <ItemTags assessment={a} />
-              </span>
-              {a.assignment ? (
-                <span className="ml-1.5 text-xs text-muted-foreground" title={`Filled when "${a.assignment.title}" is marked`}>
-                  {a.assignment.title}
-                </span>
+        category.assessments.map((a) => {
+          const paper = paperOf(a, row.enrollmentId);
+          const open = openFiles === a.id;
+          return (
+            <Fragment key={a.id}>
+              <TableRow>
+                <TableCell className="pl-6">
+                  {a.title}
+                  <span className="text-xs">
+                    <ItemTags assessment={a} />
+                  </span>
+                  {a.assignment ? (
+                    <span className="ml-1.5 text-xs text-muted-foreground" title={`Filled when "${a.assignment.title}" is marked`}>
+                      {a.assignment.title}
+                    </span>
+                  ) : null}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">{a.totalMarks}</TableCell>
+                <TableCell className="text-right">
+                  <div className="flex items-center justify-end gap-1 sm:gap-2">
+                    <FilesToggle
+                      count={paper.length}
+                      open={open}
+                      label={`Files for ${a.title}`}
+                      onClick={() => setOpenFiles(open ? null : a.id)}
+                    />
+                    <Input
+                      type="number"
+                      min={0}
+                      max={a.totalMarks}
+                      step={0.5}
+                      className="h-8 w-20 text-right sm:w-24"
+                      aria-label={`Marks for ${a.title}`}
+                      value={edits[a.id] ?? row.marks[a.id] ?? ""}
+                      onChange={(e) => onChange(a.id, e.target.value)}
+                    />
+                  </div>
+                </TableCell>
+              </TableRow>
+              {open ? (
+                <TableRow className="hover:bg-transparent">
+                  <TableCell colSpan={3} className="whitespace-normal">
+                    {/* w-0 + min-w-full: a long file name is cut short instead of widening the table. */}
+                    <div className="w-0 min-w-full">
+                      <AssessmentFilePanel assessmentId={a.id} enrollmentId={row.enrollmentId} files={paper} hint={paperHint(a)} />
+                    </div>
+                  </TableCell>
+                </TableRow>
               ) : null}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">{a.totalMarks}</TableCell>
-            <TableCell className="text-right">
-              <Input
-                type="number"
-                min={0}
-                max={a.totalMarks}
-                step={0.5}
-                className="ml-auto h-8 w-24 text-right"
-                aria-label={`Marks for ${a.title}`}
-                value={values[a.id] ?? ""}
-                onChange={(e) => onChange(a.id, e.target.value)}
-              />
-            </TableCell>
-          </TableRow>
-        ))
+            </Fragment>
+          );
+        })
       )}
     </>
   );
@@ -717,7 +774,7 @@ function OfferingMarks({ sectionId, courseId, enrollmentId }: { sectionId: numbe
             <OfferingPicker base={BASE} sectionId={sectionId} courseId={courseId} />
             {enrollmentId !== null ? (
               row ? (
-                <Marksheet sheet={sheet} row={row} path={path} isAdmin={isAdmin} />
+                <Marksheet key={row.enrollmentId} sheet={sheet} row={row} path={path} isAdmin={isAdmin} />
               ) : (
                 <EmptyState icon={ClipboardList} title="Student not found" description="They aren't registered in this course section." />
               )

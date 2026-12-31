@@ -6,7 +6,6 @@ import { CacheTags, CacheTtl } from "@/lib/cache/tags";
 import { UserRole } from "@/generated/prisma/enums";
 import {
   listActiveClassroomsForUser,
-  listUserClassrooms,
 } from "@/features/classroom/services/classroom-service";
 import { parseReviewFilters, type RawSearchParams } from "@/features/review/lib/review-params";
 import * as reviewService from "@/features/review/services/review-service";
@@ -44,17 +43,10 @@ dashboardRouter.get("/dashboard", async (req, res) => {
     return;
   }
 
-  const [data, classrooms] = await Promise.all([
-    cached(`dashboard:student:${user.id}`, { ttl: CacheTtl.LIVE, tags: aggregateTags }, () =>
-      dashboardService.getStudentDashboard(user),
-    ),
-    cached(
-      `classrooms:${user.id}`,
-      { ttl: CacheTtl.LIVE, tags: [...aggregateTags, CacheTags.user(user.id)] },
-      () => listUserClassrooms(user.id),
-    ),
-  ]);
-  res.json({ role: user.role, data, classrooms });
+  const data = await cached(`dashboard:student:${user.id}`, { ttl: CacheTtl.LIVE, tags: aggregateTags }, () =>
+    dashboardService.getStudentDashboard(user),
+  );
+  res.json({ role: user.role, data });
 });
 
 /** Student to-do board, optionally narrowed to one class, plus the class filter options. */

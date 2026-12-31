@@ -24,10 +24,13 @@ export interface FormField {
   name: string;
   label: string;
   type?: "text" | "email" | "number" | "date" | "textarea" | "select" | "checkboxes" | "password";
-  options?: { value: string | number; label: string }[];
+  /** Options with the same `group`, next to each other, are listed under it. */
+  options?: { value: string | number; label: string; group?: string }[];
+  /** Shown but worked out by the form, not typed. */
+  readOnly?: boolean;
   required?: boolean;
   placeholder?: string;
-  hint?: string;
+  hint?: string | ((values: Record<string, FieldValue>) => string | undefined);
   /** Number fields: send null instead of 0 when left empty. */
   nullable?: boolean;
   min?: number;
@@ -35,6 +38,8 @@ export interface FormField {
   step?: number;
   /** Takes the full row on wide dialogs (two-column layout). */
   wide?: boolean;
+  /** Shown under "More details", closed at first. */
+  extra?: boolean;
   /** Hide the field depending on the other values. */
   hidden?: (values: Record<string, FieldValue>) => boolean;
 }
@@ -50,6 +55,8 @@ interface FormDialogProps {
   submitLabel?: string;
   /** Two columns on wide screens (long forms like teacher/student records). */
   wide?: boolean;
+  /** Fills in other fields after one changes. */
+  derive?: (values: Record<string, FieldValue>, changed: string, before: Record<string, FieldValue>) => Record<string, FieldValue>;
   onSubmit: (values: Record<string, FieldValue>) => Promise<ActionResult<{ message?: string } | unknown>>;
   /** Called with the success data; the dialog closes itself. */
   onSaved?: (data: unknown) => void;
@@ -81,6 +88,7 @@ export function FormDialog({
   initialValues,
   submitLabel = "Save",
   wide = false,
+  derive,
   onSubmit,
   onSaved,
   children,
@@ -88,6 +96,7 @@ export function FormDialog({
   const [values, setValues] = useState<Record<string, FieldValue>>({});
   const [errors, setErrors] = useState<Partial<Record<string, string[]>>>({});
   const [pending, setPending] = useState(false);
+  const [showExtra, setShowExtra] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -100,12 +109,20 @@ export function FormDialog({
         ),
       );
       setErrors({});
+      setShowExtra(false);
     }
     // Reset only when the dialog opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const set = (name: string, value: FieldValue) => setValues((current) => ({ ...current, [name]: value }));
+  const set = (name: string, value: FieldValue) => {
+    const typed = { ...values, [name]: value };
+    const next = derive ? derive(typed, name, values) : typed;
+    setValues(next);
+    // Clears the errors of this field and any it filled in.
+    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([field]) => field !== name && next[field] === values[field])));
+  };
+  const hasExtra = fields.some((field) => field.extra);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -138,6 +155,10 @@ export function FormDialog({
       onSaved?.(result.data);
     } else {
       setErrors(result.fieldErrors ?? {});
+      // An error under a closed "More details" would be invisible.
+      if (fields.some((field) => field.extra && result.fieldErrors?.[field.name])) {
+        setShowExtra(true);
+      }
       toast.error(result.message);
     }
   }
@@ -153,11 +174,12 @@ export function FormDialog({
 
           <div className={cn("grid gap-4 py-4", wide && "sm:grid-cols-2")}>
             {fields
-              .filter((field) => !field.hidden?.(values))
+              .filter((field) => !field.hidden?.(values) && (!field.extra || showExtra))
               .map((field) => {
                 const id = `field-${field.name}`;
                 const error = errors[field.name]?.[0];
                 const value = values[field.name];
+                const hint = typeof field.hint === "function" ? field.hint(values) : field.hint;
                 const common = {
                   id,
                   name: field.name,
@@ -179,11 +201,22 @@ export function FormDialog({
                   control = (
                     <Select {...common} value={String(value ?? "")} onChange={(e) => set(field.name, e.target.value)}>
                       <option value="">{field.placeholder ?? `Select ${field.label.toLowerCase()}`}</option>
-                      {field.options?.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
+                      {[...new Set(field.options?.map((option) => option.group))].map((group) => {
+                        const options = field.options
+                          ?.filter((option) => option.group === group)
+                          .map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ));
+                        return group ? (
+                          <optgroup key={group} label={group}>
+                            {options}
+                          </optgroup>
+                        ) : (
+                          options
+                        );
+                      })}
                     </Select>
                   );
                 } else if (field.type === "checkboxes") {
@@ -220,6 +253,8 @@ export function FormDialog({
                       step={field.step}
                       value={value === null || value === undefined ? "" : String(value)}
                       placeholder={field.placeholder}
+                      readOnly={field.readOnly}
+                      className={cn(field.readOnly && "bg-muted")}
                       onChange={(e) => set(field.name, e.target.value)}
                     />
                   );
@@ -235,15 +270,20 @@ export function FormDialog({
                     </Label>
                     {control}
                     {error ? (
-                      <p className="text-xs text-destructive">{error}</p>
-                    ) : field.hint ? (
-                      <p className="text-xs text-muted-foreground">{field.hint}</p>
+                      <p data-error className="text-xs text-destructive">{error}</p>
+                    ) : hint ? (
+                      <p className="text-xs text-muted-foreground">{hint}</p>
                     ) : null}
                   </div>
                 );
               })}
             {children}
           </div>
+          {hasExtra && !showExtra ? (
+            <button type="button" className="mb-4 text-sm font-semibold text-primary hover:underline" onClick={() => setShowExtra(true)}>
+              More details (optional)
+            </button>
+          ) : null}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>

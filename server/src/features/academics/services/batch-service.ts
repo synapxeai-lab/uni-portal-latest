@@ -31,6 +31,12 @@ function assertYearFree(existing: BatchDetail[], year: number, except?: string) 
   }
 }
 
+/** Programs' own batches (2027-ABS-01) hold their names too. */
+async function programBatchNames() {
+  const rows = await prisma.batch.findMany({ where: { departmentId: { not: null } }, select: { name: true } });
+  return rows.map((row) => row.name);
+}
+
 type Tx = Prisma.TransactionClient;
 
 /**
@@ -85,10 +91,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 /** Adds a batch; every diploma gets Sections A and B in it. */
 export async function createBatch({ name, year }: BatchInput) {
   const details = await getBatchDetails();
-  const same = findSameBatch(
-    details.map((batch) => batch.name),
-    name,
-  );
+  const same = findSameBatch([...details.map((batch) => batch.name), ...(await programBatchNames())], name);
   if (same) {
     throw conflictError(`Batch ${same} already exists.`);
   }
@@ -124,11 +127,7 @@ export async function updateBatch(oldName: string, { name, year }: BatchInput) {
   }
   const renamed = name !== oldName;
   const same = renamed
-    ? findSameBatch(
-        details.map((batch) => batch.name),
-        name,
-        oldName,
-      )
+    ? findSameBatch([...details.map((batch) => batch.name), ...(await programBatchNames())], name, oldName)
     : undefined;
   if (same) {
     throw conflictError(`Batch ${same} already exists.`);

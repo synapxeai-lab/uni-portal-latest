@@ -58,7 +58,16 @@ const VIEWS = [
   { key: "list" as const, label: "List", icon: List },
 ];
 
-export function ViewToggle({ view, onChange }: { view: ViewMode; onChange: (view: ViewMode) => void }) {
+export function ViewToggle({
+  view,
+  onChange,
+  labels,
+}: {
+  view: ViewMode;
+  onChange: (view: ViewMode) => void;
+  /** Names for the two views where "Cards" and "List" don't say enough. */
+  labels?: Record<ViewMode, string>;
+}) {
   return (
     <div role="tablist" aria-label="Layout" className="inline-flex w-fit gap-1 rounded-[10px] border border-border bg-card p-1">
       {VIEWS.map((v) => (
@@ -73,7 +82,7 @@ export function ViewToggle({ view, onChange }: { view: ViewMode; onChange: (view
             view === v.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-background hover:text-foreground",
           )}
         >
-          <v.icon className="size-[15px]" aria-hidden /> {v.label}
+          <v.icon className="size-[15px]" aria-hidden /> {labels?.[v.key] ?? v.label}
         </button>
       ))}
     </div>
@@ -113,7 +122,7 @@ export function ActionMenu({ label, children }: { label: string; children: React
       <Menu.Trigger
         aria-label={label}
         title="Actions"
-        className="inline-flex size-8 items-center justify-center rounded-md border border-border-strong bg-card text-mid-foreground transition-all data-[state=open]:border-gold data-[state=open]:bg-gold-soft data-[state=open]:text-primary"
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border-strong bg-card text-mid-foreground transition-all data-[state=open]:border-gold data-[state=open]:bg-gold-soft data-[state=open]:text-primary"
       >
         <MenuIcon className="size-4" aria-hidden />
       </Menu.Trigger>
@@ -310,7 +319,7 @@ export function FieldHint({ className, children }: { className?: string; childre
 }
 
 export function FieldError({ children }: { children?: ReactNode }) {
-  return children ? <p className="mt-[0.3rem] text-xs text-destructive">{children}</p> : null;
+  return children ? <p data-error className="mt-[0.3rem] text-xs text-destructive">{children}</p> : null;
 }
 
 /** Field classes for an <Input>/<Select> in error (.input-error). */

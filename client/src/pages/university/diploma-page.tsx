@@ -1,5 +1,7 @@
 import { useParams } from "react-router";
-import { BookOpen, ChevronRight, LayoutList, User, Users } from "lucide-react";
+import { Award, BookOpen, ChevronRight, LayoutList, User, Users } from "lucide-react";
+
+import { formatDuration, PROGRAM_TYPE_LABELS } from "@portal/shared/academics/programs";
 
 import { PageContainer } from "@/components/page/page-container";
 import { ListSkeleton } from "@/components/states/skeletons";
@@ -7,11 +9,12 @@ import Link from "@/components/ui/link";
 import { BackLink, DetailHeader } from "@/components/classic/classic";
 import { QueryView } from "@/app/route-states";
 import { useDepartment, useProgrammeLookup } from "@/features/academics/api";
+import { ProgramBatches } from "@/features/academics/components/program-batches";
 
 /**
- * One diploma (admin): an exact replica of the old University Portal's
+ * One program (admin): an exact replica of the old University Portal's
  * diploma page - the header card and two cards leading to its Sections and
- * Courses pages.
+ * Courses pages - then its batches.
  */
 export default function DiplomaPage() {
   const id = Number(useParams().id);
@@ -30,6 +33,9 @@ export default function DiplomaPage() {
             const sections = department.sections;
             const batchCount = new Set(sections.map((s) => s.batch)).size;
             const credits = department.courses.reduce((n, c) => n + c.creditHours, 0);
+            const courseCount = `${department.courses.length} ${department.courses.length === 1 ? "course" : "courses"}`;
+            const length =
+              department.durationCount && department.durationUnit ? formatDuration(department.durationCount, department.durationUnit) : null;
             const links = [
               {
                 label: "Sections",
@@ -37,7 +43,7 @@ export default function DiplomaPage() {
                 detail: `${sections.length} sections across ${batchCount} batches`,
                 href: `/admin/diplomas/${id}/sections`,
               },
-              { label: "Courses", icon: BookOpen, detail: `${department.courses.length} courses`, href: `/admin/diplomas/${id}/courses` },
+              { label: "Courses", icon: BookOpen, detail: courseCount, href: `/admin/diplomas/${id}/courses` },
             ];
             return (
               <>
@@ -52,14 +58,21 @@ export default function DiplomaPage() {
                       <span>
                         <LayoutList aria-hidden /> {programme?.label ?? "Programme"}
                       </span>
-                      <span>
-                        <User aria-hidden /> Head: {department.head}
-                      </span>
+                      {department.type || length ? (
+                        <span>
+                          <Award aria-hidden /> {[department.type && PROGRAM_TYPE_LABELS[department.type], length].filter(Boolean).join(" · ")}
+                        </span>
+                      ) : null}
+                      {department.head ? (
+                        <span>
+                          <User aria-hidden /> Head: {department.head}
+                        </span>
+                      ) : null}
                       <span>
                         <Users aria-hidden /> {department.studentsCount} students
                       </span>
                       <span>
-                        <BookOpen aria-hidden /> {department.courses.length} courses · {credits} credits
+                        <BookOpen aria-hidden /> {courseCount} · {credits} credits
                       </span>
                     </>
                   }
@@ -86,6 +99,7 @@ export default function DiplomaPage() {
                     </Link>
                   ))}
                 </div>
+                <ProgramBatches program={department} />
               </>
             );
           }}

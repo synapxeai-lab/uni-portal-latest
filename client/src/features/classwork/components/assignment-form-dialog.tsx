@@ -85,7 +85,7 @@ function MarksCategoryField({
           );
         })}
       </Select>
-      {fieldError ? <p className="text-xs text-destructive">{fieldError}</p> : null}
+      {fieldError ? <p data-error className="text-xs text-destructive">{fieldError}</p> : null}
     </div>
   );
 }
@@ -135,7 +135,7 @@ function MarksWeightageField({
           : `${label} carries ${pct(selected.weightage!)}; up to ${pct(left)} is left for this one. ` +
             "Leave empty to share what's left of the category by marks."}
       </p>
-      {fieldError ? <p className="text-xs text-destructive">{fieldError}</p> : null}
+      {fieldError ? <p data-error className="text-xs text-destructive">{fieldError}</p> : null}
     </div>
   );
 }
@@ -284,7 +284,7 @@ export function AssignmentFormDialog({
                 autoFocus
               />
               {fieldErrors?.title ? (
-                <p className="text-xs text-destructive">{fieldErrors.title[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.title[0]}</p>
               ) : null}
             </div>
 
@@ -298,7 +298,7 @@ export function AssignmentFormDialog({
                 maxLength={5000}
               />
               {fieldErrors?.description ? (
-                <p className="text-xs text-destructive">{fieldErrors.description[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.description[0]}</p>
               ) : null}
             </div>
 
@@ -331,7 +331,7 @@ export function AssignmentFormDialog({
                 />
               </div>
               {fieldErrors?.dueDate ? (
-                <p className="text-xs text-destructive">{fieldErrors.dueDate[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.dueDate[0]}</p>
               ) : null}
             </div>
 
@@ -348,7 +348,7 @@ export function AssignmentFormDialog({
                   defaultValue={assignment?.points ?? ""}
                 />
                 {fieldErrors?.points ? (
-                  <p className="text-xs text-destructive">{fieldErrors.points[0]}</p>
+                  <p data-error className="text-xs text-destructive">{fieldErrors.points[0]}</p>
                 ) : null}
               </div>
               <MarksCategoryField
@@ -398,7 +398,7 @@ export function AssignmentFormDialog({
                 ))}
               </Select>
               {fieldErrors?.topicId ? (
-                <p className="text-xs text-destructive">{fieldErrors.topicId[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.topicId[0]}</p>
               ) : null}
             </div>
 

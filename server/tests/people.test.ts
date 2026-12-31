@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 
 import { payError, teacherPay } from "@/features/academics/lib/teacher-pay";
 
-import { ApiSession, type ApiSession as Session, signIn, unique } from "./helpers/api";
+import { ApiSession, type ApiSession as Session, signIn, isStored, multipart, png, unique, upload, withCnic } from "./helpers/api";
 
 interface Teacher {
   id: number;
@@ -106,7 +106,7 @@ describe("people API", () => {
 
   it("creates a student, links their section and shows the current diploma", async () => {
     const email = `${unique("student")}@eithm.edu.pk`;
-    const created = await admin.post<{ student: Student; login: Login }>("/students", {
+    const created = await admin.post<{ student: Student; login: Login }>("/students", withCnic({
       name: "Test Student",
       rollNo: unique("ROLL"),
       email,
@@ -127,7 +127,7 @@ describe("people API", () => {
       guardianCnic: cnic(),
       guardianRelationship: "Father",
       guardianEmail: "g@example.com",
-    });
+    }));
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const { student } = created.data;
 
@@ -150,6 +150,141 @@ describe("people API", () => {
     expect(response.status).toBe(400);
     expect(response.body).toHaveProperty("fieldErrors.email");
     expect(response.body).toHaveProperty("fieldErrors.cnic");
+  });
+
+  describe("documents", () => {
+    interface Doc {
+      id: string;
+      type: string;
+      fileName: string;
+      mimeType: string;
+    }
+    const fields = () => ({
+      name: "Document Student",
+      rollNo: unique("DOC"),
+      email: `${unique("doc")}@eithm.edu.pk`,
+      phone: "0300",
+      address: "Lahore",
+      cnic: cnic(),
+      dob: "2005-04-01",
+      gender: "FEMALE",
+      lastQualification: "FSc",
+      passingYear: 2024,
+      grade: "A",
+      university: "BISE",
+      programme: "TOURISM",
+      batch: "2026",
+      section: "A",
+      guardianName: "G",
+      guardianContact: "0300",
+      guardianCnic: cnic(),
+      guardianRelationship: "Father",
+      guardianEmail: "g@example.com",
+    });
+    const documentsOf = async (id: number) =>
+      (await admin.get<{ student: { documents: Doc[] } }>(`/students/${id}`)).data.student.documents;
+
+    it("requires both CNIC images for a new student, and adds no login without them", async () => {
+      const input = fields();
+      const none = await admin.post("/students", input);
+      expect(none.status).toBe(400);
+      expect(none.body).toHaveProperty("fieldErrors.cnicFront");
+      expect(none.body).toHaveProperty("fieldErrors.cnicBack");
+      const frontOnly = await admin.post("/students", multipart({ ...input, cnicFront: upload(png(), "f.png", "image/png") }));
+      expect(frontOnly.body).toHaveProperty("fieldErrors.cnicBack");
+      expect(frontOnly.body).not.toHaveProperty("fieldErrors.cnicFront");
+      const users = await admin.get(`/admin/users?search=${encodeURIComponent(input.email)}`);
+      expect(JSON.stringify(users.body)).not.toContain(input.email);
+    });
+
+    it("refuses disguised, wrong and oversized files", async () => {
+      const attempt = (files: Record<string, string | File | File[]>) => admin.post("/students", withCnic({ ...fields(), ...files }));
+      const html = await attempt({ photo: upload("<script>alert(1)</script>", "me.png", "image/png") });
+      expect(html.status).toBe(400);
+      expect(html.body).toHaveProperty("fieldErrors.photo");
+      const pdfAsCnic = await attempt({ cnicFront: upload("%PDF-1.4", "cnic.pdf", "application/pdf") });
+      expect(pdfAsCnic.body).toHaveProperty("fieldErrors.cnicFront");
+      const big = await attempt({ photo: upload(Buffer.concat([png(), Buffer.alloc(5 * 1024 * 1024)]), "big.png", "image/png") });
+      expect(big.body).toHaveProperty("fieldErrors.photo");
+      const noType = await attempt({ certificates: upload("%PDF-1.4", "a.pdf", "application/pdf") });
+      expect(noType.status).toBe(400);
+      const badType = await attempt({
+        certificates: upload("%PDF-1.4", "a.pdf", "application/pdf"),
+        certificateTypes: JSON.stringify(["PHOTO"]),
+      });
+      expect(badType.status).toBe(400);
+    });
+
+    it("keeps, serves, replaces and deletes a student's documents, for admins only", async () => {
+      const matricName = `${unique("matric")}.pdf`;
+      const photoName = `${unique("photo")}.png`;
+      const created = await admin.post<{ student: Student; login: Login }>(
+        "/students",
+        withCnic({
+          ...fields(),
+          certificates: [upload("%PDF-1.4 matric", matricName, "application/pdf"), upload(png("dom"), "ڈومیسائل.png", "image/png")],
+          certificateTypes: JSON.stringify(["MATRIC", "DOMICILE"]),
+        }),
+      );
+      expect(created.status, JSON.stringify(created.body)).toBe(201);
+      const { student, login } = created.data;
+      const path = (d: Doc) => `/students/${student.id}/documents/${d.id}`;
+      const before = await documentsOf(student.id);
+      expect(before.map((d) => d.type).sort()).toEqual(["CNIC_BACK", "CNIC_FRONT", "DOMICILE", "MATRIC"]);
+      expect(JSON.stringify(before)).not.toContain("storageKey");
+      const front = before.find((d) => d.type === "CNIC_FRONT")!;
+      const back = before.find((d) => d.type === "CNIC_BACK")!;
+      const matric = before.find((d) => d.type === "MATRIC")!;
+      expect(before.find((d) => d.type === "DOMICILE")!.fileName).toBe("ڈومیسائل.png");
+
+      const served = await admin.file(path(front));
+      expect(served.status).toBe(200);
+      expect(served.bytes.equals(png("front"))).toBe(true);
+      expect(served.headers.get("content-type")).toBe("image/png");
+      expect(served.headers.get("cache-control")).toContain("no-store");
+      expect((await admin.file(path(before.find((d) => d.type === "DOMICILE")!))).status).toBe(200);
+
+      // Nobody else can open them: not a teacher, not the student themselves.
+      const teacher = await signIn("teacher");
+      expect((await teacher.file(path(front))).status).toBe(403);
+      const self = await new ApiSession().firstLogin(login.email, login.password);
+      expect((await self.file(path(front))).status).toBe(403);
+      // Nor through another student's record.
+      const other = (await admin.get<{ students: Student[] }>("/students")).data.students.find((s) => s.id !== student.id)!;
+      expect((await admin.file(`/students/${other.id}/documents/${front.id}`)).status).toBe(404);
+
+      // A CNIC image can be replaced, not removed; certificates can be removed.
+      const remove = (ids: string[]) => ({ removeDocumentIds: JSON.stringify(ids) });
+      expect((await admin.put(`/students/${student.id}`, multipart(remove([back.id])))).status).toBe(400);
+      const updated = await admin.put(
+        `/students/${student.id}`,
+        multipart({ ...remove([matric.id]), cnicFront: upload(png("new front"), "new.png", "image/png"), photo: upload(png("me"), photoName, "image/png") }),
+      );
+      expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+      const after = await documentsOf(student.id);
+      expect(after.map((d) => d.type).sort()).toEqual(["CNIC_BACK", "CNIC_FRONT", "DOMICILE", "PHOTO"]);
+      expect((await admin.file(path(after.find((d) => d.type === "CNIC_FRONT")!))).bytes.equals(png("new front"))).toBe(true);
+      expect((await admin.file(path(front))).status).toBe(404);
+      expect((await admin.file(path(matric))).status).toBe(404);
+
+      // A text-only edit leaves them alone.
+      expect((await admin.put(`/students/${student.id}`, { phone: "0311" })).status).toBe(200);
+      expect(await documentsOf(student.id)).toHaveLength(4);
+
+      // The bytes go too: replaced and removed files now, the rest with the student.
+      expect(await isStored("student-documents", matricName)).toBe(false);
+      expect(await isStored("student-documents", photoName)).toBe(true);
+      expect((await admin.delete(`/students/${student.id}`)).status).toBe(200);
+      expect((await admin.file(path(back))).status).toBe(404);
+      expect(await isStored("student-documents", photoName)).toBe(false);
+    });
+
+    it("still edits a student added before documents existed", async () => {
+      const seeded = (await admin.get<{ students: (Student & { phone: string })[] }>("/students")).data.students.find(
+        (s) => s.email === "ali.raza@eithm.edu.pk",
+      )!;
+      expect((await admin.put(`/students/${seeded.id}`, multipart({ phone: seeded.phone }))).status).toBe(200);
+    });
   });
 
   it("keeps people records admin-only", async () => {

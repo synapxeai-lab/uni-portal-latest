@@ -12,6 +12,8 @@ import {
   UserRoundX,
 } from "lucide-react";
 
+import { isTerm, periodLabel } from "@portal/shared/academics/terms";
+
 import { StatCard } from "@/components/page/stat-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,6 +49,8 @@ type Summary =
   | (Periods & {
       role: "STUDENT";
       profile: { rollNo: string; batch: string; section: string; semester: number | null; diploma: { name: string; code: string } | null } | null;
+      /** Registered for every course they can take: nothing left to announce. */
+      registrationComplete?: boolean;
       registeredCredits: number | null;
       cgpa: number | null;
       attendance: number | null;
@@ -54,6 +58,11 @@ type Summary =
     });
 
 const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
+/** "Fall 2026 semester", or a student's own batch with its dates. */
+const runningLabel = (semester: NonNullable<Periods["semester"]>) =>
+  isTerm(semester.semester)
+    ? `${periodLabel(semester)} semester`
+    : `${periodLabel(semester)}${semester.semesterStart && semester.semesterEnd ? `: ${day(semester.semesterStart)} - ${day(semester.semesterEnd)}` : ""}`;
 const day = (value: Date) => value.toLocaleDateString(undefined, { dateStyle: "medium" });
 
 /** The current term and registration window, shown to every role. */
@@ -65,11 +74,11 @@ function TermBanner({ semester, registration, registerHref }: Periods & { regist
         <CalendarClock className="h-5 w-5 text-muted-foreground" aria-hidden />
         <div className="flex flex-col">
           <span className="text-sm font-semibold">
-            {semester ? `${titleCase(semester.semester)} ${semester.year} semester` : "No semester running"}
+            {semester ? runningLabel(semester) : "No semester running"}
           </span>
           <span className="text-xs text-muted-foreground">
             {registration
-              ? `Registration for ${titleCase(registration.semester)} ${registration.year}: ${day(registration.startDate)} - ${day(registration.endDate)}`
+              ? `${isTerm(registration.semester) ? `Registration for ${periodLabel(registration)}` : "Course registration"}: ${day(registration.startDate)} - ${day(registration.endDate)}`
               : "No registration scheduled"}
           </span>
         </div>
@@ -151,15 +160,15 @@ export function UniversitySummary() {
   return (
     <DashboardSection title="My studies">
       <div className="flex flex-col gap-4">
-        <TermBanner {...summary} registerHref={profile ? "/registration" : undefined} />
+        {summary.registrationComplete ? null : <TermBanner {...summary} registerHref={profile ? "/registration" : undefined} />}
         {profile ? (
           <DashboardStatGrid>
             <StatCard
               compact
-              label="Current diploma"
+              label="Program"
               value={profile.diploma?.code ?? "-"}
               icon={GraduationCap}
-              hint={profile.semester ? `${ordinal(profile.semester)} semester · batch ${profile.batch}-${profile.section}` : `Batch ${profile.batch}`}
+              hint={`${profile.semester ? `${ordinal(profile.semester)} semester · batch` : "Batch"} ${profile.batch}-${profile.section}`}
               href="/my-courses"
             />
             <StatCard

@@ -9,6 +9,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { StudentDocumentType } from "@portal/shared/files/student-documents";
+
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 
 import { universityAction } from "../api";
@@ -39,6 +41,16 @@ export interface TeacherRecord {
   }[];
 }
 
+/** A photo, CNIC image or certificate kept with a student. */
+export interface StudentDocument {
+  id: string;
+  type: StudentDocumentType;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  createdAt: Date;
+}
+
 export interface StudentRecord {
   id: number;
   name: string;
@@ -64,6 +76,10 @@ export interface StudentRecord {
   userId: string | null;
   user: { id: string; status: string } | null;
   currentDiploma: { id: number; name: string; code: string; semester: number; color: string; bg: string } | null;
+  /** In a program's own batch (2027-ABS-01), which has no semesters, not a yearly one every program shares. */
+  ownBatch: boolean;
+  /** Only on the single-student read, not in lists. */
+  documents?: StudentDocument[];
 }
 
 export interface CreatedLogin {
@@ -140,76 +156,6 @@ export function TeacherDialog({ teacher, categories, onLoginCreated, ...props }:
         teacher
           ? universityAction("put", `/teachers/${teacher.id}`, values)
           : universityAction("post", "/teachers", values)
-      }
-      onSaved={(data) => {
-        const login = (data as { login?: CreatedLogin | null }).login;
-        if (login) onLoginCreated?.(login);
-      }}
-    />
-  );
-}
-
-export function StudentDialog({
-  student,
-  categories,
-  batches,
-  onLoginCreated,
-  ...props
-}: DialogProps & { student?: StudentRecord; batches: string[] }) {
-  return (
-    <FormDialog
-      {...props}
-      wide
-      title={student ? "Edit student" : "Add student"}
-      description={student ? undefined : "A login is created for the student; you'll see its password once saved."}
-      fields={[
-        { name: "name", label: "Full name", required: true },
-        { name: "rollNo", label: "Roll number", required: true },
-        { name: "email", label: "Email", type: "email", required: true },
-        { name: "phone", label: "Phone", required: true },
-        { name: "cnic", label: "CNIC / B-Form", required: true, hint: CNIC_HINT },
-        { name: "dob", label: "Date of birth", type: "date", required: true },
-        {
-          name: "gender",
-          label: "Gender",
-          type: "select",
-          required: true,
-          options: [
-            { value: "MALE", label: "Male" },
-            { value: "FEMALE", label: "Female" },
-            { value: "OTHER", label: "Other" },
-          ],
-        },
-        programmeField(categories),
-        {
-          name: "batch",
-          label: "Batch",
-          type: "select",
-          required: true,
-          options: batches.map((b) => ({ value: b, label: b })),
-        },
-        { name: "section", label: "Section", required: true, placeholder: "A" },
-        { name: "lastQualification", label: "Last qualification", required: true },
-        { name: "passingYear", label: "Passing year", type: "number", required: true, min: 1950 },
-        { name: "grade", label: "Grade / division", required: true },
-        { name: "university", label: "Board / university", required: true },
-        { name: "address", label: "Address", required: true, wide: true },
-        { name: "guardianName", label: "Guardian name", required: true },
-        { name: "guardianRelationship", label: "Relationship", required: true },
-        { name: "guardianContact", label: "Guardian contact", required: true },
-        { name: "guardianCnic", label: "Guardian CNIC", required: true, hint: CNIC_HINT },
-        { name: "guardianEmail", label: "Guardian email", type: "email", required: true, wide: true },
-      ]}
-      initialValues={
-        student
-          ? { ...student, dob: student.dob ? student.dob.toISOString().slice(0, 10) : "" }
-          : { section: "A", batch: batches[0] ?? "" }
-      }
-      submitLabel={student ? "Save" : "Add student"}
-      onSubmit={(values) =>
-        student
-          ? universityAction("put", `/students/${student.id}`, values)
-          : universityAction("post", "/students", values)
       }
       onSaved={(data) => {
         const login = (data as { login?: CreatedLogin | null }).login;

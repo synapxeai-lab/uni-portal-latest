@@ -7,13 +7,14 @@ import { prisma } from "@/lib/prisma";
 
 import { compareTypes, COMPONENTS, syncCourseCategories, syncSectionCategories, validateScheme } from "../lib/assessment-scheme";
 import { DEFAULT_GRADES, GRADE_LETTERS, type GradeRange, validateGrades } from "../lib/grading";
+import { assessmentFileSelect, deletingAssessmentFiles } from "../lib/assessment-files";
 import { assertItemWeightage, categoryLabel, nextItemTitle, SINGLE_TITLE } from "../lib/assessment-items";
 import { importAssignmentMarks } from "../lib/classwork-marks";
 import { conflictError, notFoundError } from "../lib/http";
 import { summarizeEnrollments, summarizeMarks, weightsFor } from "../lib/marks-summary";
 import { assertTeachesOffering } from "../lib/self";
 
-type Viewer = { id: string; role: string };
+export type Viewer = { id: string; role: string };
 
 const totalMarksField = z
   .number({ error: "Total marks is required" })
@@ -84,7 +85,10 @@ export async function getMarksSheet(viewer: Viewer, sectionId: number, courseId:
       include: {
         assessments: {
           orderBy: { createdAt: "asc" },
-          include: { assignment: { select: { id: true, title: true, status: true } } },
+          include: {
+            assignment: { select: { id: true, title: true, status: true } },
+            files: { select: assessmentFileSelect, orderBy: { createdAt: "asc" } },
+          },
         },
         courseAssessment: { select: { component: true } },
       },
@@ -125,6 +129,8 @@ export async function getMarksSheet(viewer: Viewer, sectionId: number, courseId:
         totalMarks: a.totalMarks,
         weightage: a.weightage,
         assignment: a.assignment,
+        // The assessment's own files and, with an enrollmentId, students' checked papers.
+        files: a.files,
       })),
     })),
     classwork: classwork.map((a) => ({ id: a.id, title: a.title, points: a.points!, linked: a.assessment !== null })),
@@ -158,7 +164,7 @@ async function loadCategory(viewer: Viewer, categoryId: number) {
   return category;
 }
 
-async function loadAssessment(viewer: Viewer, assessmentId: number) {
+export async function loadAssessment(viewer: Viewer, assessmentId: number) {
   const assessment = await prisma.assessment.findUnique({
     where: { id: assessmentId },
     include: { category: true, assignment: { select: { title: true, deletedAt: true } } },
@@ -235,7 +241,7 @@ export async function deleteAssessment(viewer: Viewer, assessmentId: number) {
         "To take it off the marksheet, edit the assignment in Classwork and pick no marks category, or delete the assignment.",
     );
   }
-  await prisma.assessment.delete({ where: { id: assessmentId } });
+  await deletingAssessmentFiles({ id: assessmentId }, () => prisma.assessment.delete({ where: { id: assessmentId } }));
   return assessment;
 }
 
@@ -245,7 +251,7 @@ export async function deleteCategory(viewer: Viewer, categoryId: number) {
   if (category.courseAssessmentId !== null) {
     throw badRequest("This section is part of the course's assessment scheme. An administrator can change it on the course page.");
   }
-  await prisma.assessmentCategory.delete({ where: { id: categoryId } });
+  await deletingAssessmentFiles({ categoryId }, () => prisma.assessmentCategory.delete({ where: { id: categoryId } }));
 }
 
 /** Saves marks (null clears one); records for students not registered here are ignored. */

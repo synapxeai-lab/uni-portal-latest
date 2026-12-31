@@ -24,6 +24,9 @@ export const SEED_ACCOUNTS: SeedAccount[] = [
   { key: "zara", name: "Zara Sheikh", email: "zara.sheikh@eithm.edu.pk", password: "Student@123", role: UserRole.STUDENT },
   { key: "omar", name: "Omar Farooq", email: "omar.farooq@eithm.edu.pk", password: "Student@123", role: UserRole.STUDENT },
   { key: "hina", name: "Hina Aslam", email: "hina.aslam@eithm.edu.pk", password: "Student@123", role: UserRole.STUDENT },
+  { key: "hira", name: "Hira Sales", email: "hira.sales@eithm.edu.pk", password: "Sales@12345", role: UserRole.SALES_LEAD },
+  { key: "umer", name: "Umer Sales", email: "umer.sales@eithm.edu.pk", password: "Sales@12345", role: UserRole.SALES },
+  { key: "nida", name: "Nida Sales", email: "nida.sales@eithm.edu.pk", password: "Sales@12345", role: UserRole.SALES },
 ];
 
 /** Upserts every seed account; returns their user ids by key. */

@@ -7,8 +7,9 @@ import { ForbiddenToast } from "@/components/admin/forbidden-toast";
 import { PageContainer } from "@/components/page/page-container";
 import { PageHeaderSkeleton, ListSkeleton, PageSkeleton } from "@/components/states/skeletons";
 import { ErrorState } from "@/components/states/error-state";
+import { canSalesOpen } from "@/components/shell/nav-config";
 import { Shell } from "@/components/shell/shell";
-import { UserRole } from "@portal/shared/enums";
+import { isSalesRole, UserRole } from "@portal/shared/enums";
 import { useSession } from "@/lib/auth";
 
 import { RouteErrorBoundary } from "./route-states";
@@ -84,25 +85,30 @@ function SessionGate({
   return <>{children(data)}</>;
 }
 
-/** The signed-in teacher/student shell (and admins on non-admin pages). */
+/** The signed-in teacher/student/sales shell (and admins on non-admin pages). */
 export function AppLayout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   return (
     <SessionGate loading={<AppLoading />}>
-      {(session) => (
-        <Shell
-          user={session.user}
-          initialUnreadCount={session.unreadNotificationCount}
-          platformName={session.platformName}
-        >
-          <ForbiddenToast />
-          <RouteErrorBoundary resetKey={pathname}>
-            <Suspense fallback={<AppLoading />}>
-              <Outlet />
-            </Suspense>
-          </RouteErrorBoundary>
-        </Shell>
-      )}
+      {(session) =>
+        // The API refuses Sales logins everything else too (confineSales); this only spares them the error pages.
+        isSalesRole(session.user.role) && !canSalesOpen(pathname) ? (
+          <Navigate to={pathname === "/dashboard" ? `/sales${search}` : "/sales?denied=page"} replace />
+        ) : (
+          <Shell
+            user={session.user}
+            initialUnreadCount={session.unreadNotificationCount}
+            platformName={session.platformName}
+          >
+            <ForbiddenToast />
+            <RouteErrorBoundary resetKey={pathname}>
+              <Suspense fallback={<AppLoading />}>
+                <Outlet />
+              </Suspense>
+            </RouteErrorBoundary>
+          </Shell>
+        )
+      }
     </SessionGate>
   );
 }

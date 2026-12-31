@@ -1,8 +1,5 @@
 import { z } from "zod";
 
-/** The institute's fee collection account, shown to students on their challan. */
-export const PAYMENT_ACCOUNT_NUMBER = "PK00-UNIV-0001-0000-0000-1234";
-
 /** Course fees (Rs.) and discount rates (percent). */
 export const feeField = z
   .number()

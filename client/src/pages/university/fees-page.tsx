@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { BadgeCheck, RefreshCw, Receipt } from "lucide-react";
+import { RefreshCw, Receipt } from "lucide-react";
+
+import { periodLabel } from "@portal/shared/academics/terms";
 
 import { FilterPills } from "@/components/classic/classic";
 import { PageContainer } from "@/components/page/page-container";
@@ -16,6 +18,7 @@ import { AdminLoading } from "@/app/layouts";
 import { QueryView } from "@/app/route-states";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { queryString, universityAction, useProgrammeCategories, useUniversityQuery } from "@/features/academics/api";
+import { AdminChallanActions, type AdminPayment, LastDecision } from "@/features/academics/components/payments";
 import { Fact, formatRs, ordinal, runAction, TableCard } from "@/features/academics/components/ui";
 import { cn } from "@/lib/utils";
 
@@ -30,8 +33,9 @@ interface ChallanList {
   challans: {
     id: number;
     amount: number;
+    due: number;
     status: string;
-    updatedAt: Date;
+    payments: AdminPayment[];
     semester: number | null;
     registration: { semester: string; year: number };
     student: { id: number; name: string; rollNo: string; batch: string; section: string };
@@ -53,7 +57,6 @@ interface TeacherPay {
   }[];
 }
 
-const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
 
 function Challans() {
   const [status, setStatus] = useState("");
@@ -64,7 +67,6 @@ function Challans() {
   const query = useUniversityQuery<ChallanList>(`/challans${queryString({ status, programme, search: debounced })}`, {
     keepPrevious: true,
   });
-  const [busy, setBusy] = useState<number | null>(null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -121,30 +123,22 @@ function Challans() {
                           </Link>
                         </TableCell>
                         <TableCell className="text-sm">
-                          {titleCase(c.registration.semester)} {c.registration.year}
+                          {periodLabel(c.registration)}
                           <span className="block text-xs text-muted-foreground">
                             {c.diploma?.code ?? ""}
                             {c.semester ? ` · ${ordinal(c.semester)} semester` : ""}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">{formatRs(c.amount)}</TableCell>
-                        <TableCell>
-                          <Badge variant={CHALLAN_STATUS[c.status]?.variant ?? "secondary"}>{CHALLAN_STATUS[c.status]?.label ?? c.status}</Badge>
+                        <TableCell className="text-right tabular-nums">
+                          {formatRs(c.amount)}
+                          {c.due > 0 && c.due < c.amount ? <span className="block text-xs text-muted-foreground">{formatRs(c.due)} due</span> : null}
                         </TableCell>
                         <TableCell>
-                          {c.status === "PENDING_APPROVAL" ? (
-                            <Button
-                              size="sm"
-                              disabled={busy === c.id}
-                              onClick={async () => {
-                                setBusy(c.id);
-                                await runAction(universityAction("put", `/challans/${c.id}/approve`));
-                                setBusy(null);
-                              }}
-                            >
-                              <BadgeCheck /> Approve
-                            </Button>
-                          ) : null}
+                          <Badge variant={CHALLAN_STATUS[c.status]?.variant ?? "secondary"}>{CHALLAN_STATUS[c.status]?.label ?? c.status}</Badge>
+                          <LastDecision payments={c.payments} />
+                        </TableCell>
+                        <TableCell>
+                          <AdminChallanActions challan={c} studentName={c.student.name} period={periodLabel(c.registration)} />
                         </TableCell>
                       </TableRow>
                     ))}
@@ -242,7 +236,7 @@ function TeachersPay() {
   );
 }
 
-/** Fees: students' challans (approve reported payments) and teachers' pay. */
+/** Fees: students' challans (check reported payments, record cash) and teachers' pay. */
 export default function FeesPage() {
   const [tab, setTab] = useState<"challans" | "pay">("challans");
   const [recalculating, setRecalculating] = useState(false);

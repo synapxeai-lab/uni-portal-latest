@@ -1,5 +1,5 @@
 import type { BadgeProps } from "@/components/ui/badge";
-import { UserRole, UserStatus } from "@portal/shared/enums";
+import { USER_ROLE_LABELS, UserRole, UserStatus } from "@portal/shared/enums";
 
 export const statusLabels: Record<UserStatus, string> = {
   ACTIVE: "Active",
@@ -19,19 +19,17 @@ export const statusBadgeVariant: Record<UserStatus, NonNullable<BadgeProps["vari
   LOCKED: "destructive",
 };
 
-export const roleLabels: Record<UserRole, string> = {
-  ADMIN: "Admin",
-  TEACHER: "Teacher",
-  STUDENT: "Student",
-};
+export const roleLabels = USER_ROLE_LABELS;
 
 export const roleBadgeVariant: Record<UserRole, NonNullable<BadgeProps["variant"]>> = {
   ADMIN: "default",
   TEACHER: "secondary",
   STUDENT: "outline",
+  SALES: "warning",
+  SALES_LEAD: "warning",
 };
 
-export const roleOptions = [UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT] as const;
+export const roleOptions = [UserRole.ADMIN, UserRole.TEACHER, UserRole.STUDENT, UserRole.SALES, UserRole.SALES_LEAD] as const;
 
 // All statuses a user can be in, for the table's status filter dropdown.
 export const allStatuses = [

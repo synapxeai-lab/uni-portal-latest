@@ -81,6 +81,9 @@
   --info: var(--royal);
   --info-soft: #eeedf8;
   --info-border: #cfcdeb;
+  /* Chart series, in order (checked for colour-blind separation on --card). */
+  --chart-1: #257de0;
+  --chart-2: #f47230;
 
   /* Navigation chrome: navy rail, gold active state. */
   --sidebar: var(--navy);
@@ -147,6 +150,8 @@
   --info: #a9a6f0;
   --info-soft: #1d1b40;
   --info-border: #33307a;
+  --chart-1: #338ced;
+  --chart-2: #e76624;
 
   --sidebar: #0b1020;
   --sidebar-border: rgb(255 255 255 / 0.08);
@@ -209,6 +214,8 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-info-border: var(--info-border);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-muted: var(--sidebar-muted);
@@ -452,4 +459,13 @@
   &:focus-visible {
     box-shadow: 0 0 0 2px var(--ring);
   }
+}
+
+/* Muted, but still clickable, while fields marked with an error are unchanged:
+   pressing it again goes back to the first one (lib/form-errors.ts). */
+form:has([data-error]:not([data-edited])) button[type="submit"]:not(:disabled) {
+  background: var(--muted);
+  border-color: var(--border);
+  color: var(--muted-foreground);
+  box-shadow: none;
 }

@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { comparePeriods } from "@portal/shared/academics/terms";
+
 import { AuthError, badRequest } from "@/http/errors";
 import { prisma } from "@/lib/prisma";
 
@@ -184,8 +186,6 @@ function summarize(records: { status: string }[]) {
   return { present, late, absent, total, percentage: total ? Math.round(((present + late) / total) * 100) : null };
 }
 
-const SEMESTER_RANK: Record<string, number> = { SPRING: 0, SUMMER: 1, FALL: 2 };
-
 /** A student's attendance in every registered course, grouped by term. */
 export async function getMyAttendance(userId: string) {
   const student = await getSelfStudent(userId);
@@ -217,7 +217,7 @@ export async function getMyAttendance(userId: string) {
     });
   }
   return {
-    groups: [...groups.values()].sort((a, b) => b.year - a.year || SEMESTER_RANK[b.semester] - SEMESTER_RANK[a.semester]),
+    groups: [...groups.values()].sort((a, b) => comparePeriods(b, a)),
   };
 }
 

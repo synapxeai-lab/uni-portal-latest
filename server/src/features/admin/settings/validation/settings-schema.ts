@@ -48,6 +48,15 @@ export const updateSettingsSchema = z.object({
   requirePasswordUppercase: checkbox,
   requirePasswordNumber: checkbox,
   requirePasswordSymbol: checkbox,
+  // Left as they are when a request doesn't send them.
+  paymentBankName: z.string().trim().max(100, "Bank name must be at most 100 characters.").optional(),
+  paymentAccountTitle: z.string().trim().max(100, "Account title must be at most 100 characters.").optional(),
+  paymentAccountNumber: z
+    .string()
+    .trim()
+    .max(40, "Account number must be at most 40 characters.")
+    .regex(/^[A-Za-z0-9 -]*$/, "Use only letters, digits, spaces and dashes.")
+    .optional(),
 });
 
 export type UpdateSettingsInput = z.infer<typeof updateSettingsSchema>;

@@ -1,5 +1,7 @@
 import { BookOpen, ExternalLink } from "lucide-react";
 
+import { periodLabel } from "@portal/shared/academics/terms";
+
 import { PageContainer } from "@/components/page/page-container";
 import { SectionHeader } from "@/components/page/section-header";
 import { EmptyState } from "@/components/states/empty-state";
@@ -29,7 +31,6 @@ interface MyCourses {
   }[];
 }
 
-const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
 
 /** A student's registered courses by term, each opening its classroom. */
 export default function MyCoursesPage() {
@@ -54,7 +55,7 @@ export default function MyCoursesPage() {
             groups.map((group) => (
               <div key={`${group.semester}-${group.year}`} className="flex flex-col gap-2">
                 <h2 className="font-heading text-base font-bold">
-                  {titleCase(group.semester)} {group.year} ·{" "}
+                  {periodLabel(group)} ·{" "}
                   {group.courses.reduce((sum, c) => sum + c.creditHours, 0)} credit hours
                 </h2>
                 <TableCard>
