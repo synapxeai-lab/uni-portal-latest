@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { CalendarClock, ChevronDown, CircleCheck, Clock, TriangleAlert, User } from "lucide-react";
 
+import { periodLabel } from "@portal/shared/academics/terms";
+import { formatDay } from "@portal/shared/sales/dates";
+
 import { PageContainer } from "@/components/page/page-container";
 import { SectionHeader } from "@/components/page/section-header";
 import { ListSkeleton } from "@/components/states/skeletons";
@@ -42,14 +45,15 @@ interface MyRegistration {
   registrationOpen: boolean;
   registration?: { semester: string; year: number };
   semester?: number | null;
+  /** Set for a student in a program's own batch: the last day to register. */
+  registerBy?: string;
   diploma?: { name: string } | null;
   message?: string | null;
   courses: OfferedCourse[];
-  creditLimit?: number;
+  creditLimit?: number | null;
   creditsUsed?: number;
 }
 
-const SEMESTER_LABELS: Record<string, string> = { SPRING: "Spring", SUMMER: "Summer", FALL: "Fall" };
 const teacherName = (section?: Section) => (section?.teacher ? section.teacher.name : "No teacher assigned");
 
 /** Marks a course from an earlier semester the student never registered for, or failed. */
@@ -147,8 +151,9 @@ export default function StudentRegistrationPage() {
   const selectedCourses = courses.filter((c) => selected.has(c.id) && !c.registered);
   const selectedCredits = selectedCourses.reduce((sum, c) => sum + c.creditHours, 0);
   const creditsUsed = data?.creditsUsed ?? 0;
-  const creditLimit = data?.creditLimit ?? 0;
-  const willExceed = creditsUsed + selectedCredits > creditLimit;
+  // None in a program's own batch, whose students take all its courses.
+  const creditLimit = data?.creditLimit ?? null;
+  const willExceed = creditLimit !== null && creditsUsed + selectedCredits > creditLimit;
   const showList = Boolean(data?.registrationOpen && courses.length > 0);
 
   const toggle = (courseId: number) =>
@@ -186,7 +191,9 @@ export default function StudentRegistrationPage() {
   const missedOutstanding = courses.filter((c) => c.missed && !c.failed && !c.registered).length;
   const failedOutstanding = courses.filter((c) => c.failed && !c.registered).length;
   const registrationLabel = data?.registration
-    ? `${SEMESTER_LABELS[data.registration.semester]} ${data.registration.year} Registration`
+    ? data.registerBy
+      ? `${data.diploma?.name} · ${periodLabel(data.registration)} · Register by ${formatDay(data.registerBy)}`
+      : `${periodLabel(data.registration)} Registration`
     : "";
 
   return (
@@ -195,8 +202,8 @@ export default function StudentRegistrationPage() {
         title="Course Registration"
         description={
           showList
-            ? `${registrationLabel}${data?.diploma && data.semester ? ` · ${ordinal(data.semester)} Semester (${data.diploma.name})` : ""} · ${creditsUsed} / ${creditLimit} credit hours used`
-            : "Offered courses for your current semester appear here while registration is open."
+            ? `${registrationLabel}${data?.diploma && data.semester ? ` · ${ordinal(data.semester)} Semester (${data.diploma.name})` : ""} · ${creditLimit === null ? `${creditsUsed} credit hours registered` : `${creditsUsed} / ${creditLimit} credit hours used`}`
+            : "Your courses appear here while registration is open."
         }
         breadcrumbs={[{ label: "Registration" }]}
         actions={

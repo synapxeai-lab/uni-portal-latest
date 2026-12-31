@@ -62,7 +62,7 @@ export function AnnouncementComposer({ classroomId }: { classroomId: string }) {
             maxLength={5000}
           />
           {fieldErrors?.content ? (
-            <p className="text-xs text-destructive">{fieldErrors.content[0]}</p>
+            <p data-error className="text-xs text-destructive">{fieldErrors.content[0]}</p>
           ) : null}
 
           <AttachmentUploadField id="announcement-files" disabled={isPending} />

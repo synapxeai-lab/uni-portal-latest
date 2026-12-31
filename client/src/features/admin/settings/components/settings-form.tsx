@@ -16,7 +16,7 @@ function FieldError({ messages }: { messages?: string[] }) {
   if (!messages?.length) {
     return null;
   }
-  return <p className="text-xs text-destructive">{messages[0]}</p>;
+  return <p data-error className="text-xs text-destructive">{messages[0]}</p>;
 }
 
 function SettingsCheckbox({
@@ -130,6 +130,28 @@ export function SettingsForm({ settings, onSaved }: { settings: SystemSettings; 
             />
             <FieldError messages={fieldErrors?.maxUploadSizeMb} />
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Fee payments</CardTitle>
+          <CardDescription>The account students pay into, shown on their fee challan.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {(
+            [
+              ["paymentBankName", "Bank name", "Bank and branch"],
+              ["paymentAccountTitle", "Account title", "Name on the account"],
+              ["paymentAccountNumber", "Account number or IBAN", "PK00 XXXX 0000 0000 0000 0000"],
+            ] as const
+          ).map(([name, label, placeholder]) => (
+            <div key={name} className="flex flex-col gap-1.5">
+              <Label htmlFor={name}>{label}</Label>
+              <Input id={name} name={name} defaultValue={current[name]} placeholder={placeholder} autoComplete="off" />
+              <FieldError messages={fieldErrors?.[name]} />
+            </div>
+          ))}
         </CardContent>
       </Card>
 

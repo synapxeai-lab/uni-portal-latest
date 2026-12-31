@@ -1,5 +1,7 @@
 import { CalendarCheck, CalendarX2, ChevronRight } from "lucide-react";
 
+import { periodLabel } from "@portal/shared/academics/terms";
+
 import { PageContainer } from "@/components/page/page-container";
 import { SectionHeader } from "@/components/page/section-header";
 import { EmptyState } from "@/components/states/empty-state";
@@ -28,7 +30,6 @@ interface MyAttendance {
 }
 
 const BASE = "/my-attendance";
-const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
 const rateVariant = (p: number | null) => (p === null ? "secondary" : p >= 75 ? "success" : p >= 60 ? "warning" : "destructive");
 const STATUS: Record<Status, { label: string; variant: "success" | "warning" | "destructive" }> = {
   PRESENT: { label: "Present", variant: "success" },
@@ -50,7 +51,7 @@ function CoursesView({ groups }: MyAttendance) {
   return groups.map((group) => (
     <div key={`${group.semester}-${group.year}`} className="flex flex-col gap-2">
       <h2 className="font-heading text-base font-bold">
-        {titleCase(group.semester)} {group.year}
+        {periodLabel(group)}
       </h2>
       <TableCard>
         <Table>

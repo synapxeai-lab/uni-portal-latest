@@ -5,11 +5,13 @@ import {
   CalendarX,
   ClipboardCheck,
   CalendarCheck,
+  Contact,
   FileText,
   type LucideIcon,
   Megaphone,
   MessageSquare,
   MessagesSquare,
+  Receipt,
   School,
   TriangleAlert,
   Undo2,
@@ -33,6 +35,8 @@ export const NOTIFICATION_TYPE_ICON: Record<NotificationType, LucideIcon> = {
   TIMESLOT_CLASH: TriangleAlert,
   TIMESLOT_RESOLVED: CalendarCheck,
   TIMESLOT_CLASH_REPORTED: TriangleAlert,
+  LEAD_UPDATE: Contact,
+  FEE_UPDATE: Receipt,
 };
 
 export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
@@ -51,4 +55,6 @@ export const NOTIFICATION_TYPE_LABEL: Record<NotificationType, string> = {
   TIMESLOT_CLASH: "Timetable clash",
   TIMESLOT_RESOLVED: "Clash resolved",
   TIMESLOT_CLASH_REPORTED: "Clash sent to admin",
+  LEAD_UPDATE: "Leads",
+  FEE_UPDATE: "Fees",
 };

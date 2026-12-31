@@ -1,3 +1,4 @@
+import { isSalesRole } from "@portal/shared/enums";
 import { useState, useTransition } from "react";
 import { useRouter } from "@/lib/navigation";
 import {
@@ -53,7 +54,9 @@ function deleteDescription(user: AdminUserSummary): string {
   const work =
     user.role === "STUDENT"
       ? " Their submissions, comments and posts are removed."
-      : " Course classrooms they own, and the classwork they posted, pass to you; classrooms they made themselves are removed.";
+      : isSalesRole(user.role)
+        ? " Their leads pass to you."
+        : " Course classrooms they own, and the classwork they posted, pass to you; classrooms they made themselves are removed.";
   return `This permanently deletes ${user.name}'s account (${user.email}).${record}${work} This cannot be undone.`;
 }
 

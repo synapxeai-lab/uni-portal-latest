@@ -1,7 +1,7 @@
 import type { Department, Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
-import { getBatchYears } from "./batches";
+import { getBatchYears, programsOfBatches } from "./batches";
 
 /**
  * Terms, registration windows and the diploma a batch studies.
@@ -41,7 +41,7 @@ export function computeStudentSemester(
   semester: string,
   year: number,
 ): number | null {
-  if (batchYear == null || Number.isNaN(batchYear)) {
+  if (batchYear == null || Number.isNaN(batchYear) || !SEMESTERS.includes(semester as Semester)) {
     return null;
   }
   const diff = year - batchYear;
@@ -64,9 +64,9 @@ export function termOn(now = new Date()): Term {
   };
 }
 
-/** Registrations open for enrollment at `now`: inside their window and not ended early. */
+/** Shared terms open for enrollment at `now` (a program's batch has its own registration): inside their window and not ended early. */
 export function openRegistrationWhere(now = new Date()): Prisma.RegistrationWhereInput {
-  return { startDate: { lte: now }, endDate: { gte: startOfDay(now) }, closedAt: null };
+  return { batchId: null, startDate: { lte: now }, endDate: { gte: startOfDay(now) }, closedAt: null };
 }
 
 /**
@@ -75,7 +75,7 @@ export function openRegistrationWhere(now = new Date()): Prisma.RegistrationWher
  */
 export async function getTermOn(now = new Date()): Promise<Term> {
   const registration = await prisma.registration.findFirst({
-    where: { semesterStart: { lte: now }, semesterEnd: { gte: startOfDay(now) }, semesterEndedAt: null },
+    where: { batchId: null, semesterStart: { lte: now }, semesterEnd: { gte: startOfDay(now) }, semesterEndedAt: null },
     orderBy: { semesterStart: "desc" },
   });
   return registration
@@ -121,25 +121,28 @@ export function currentDiploma<T extends Pick<Department, "semester">>(
   return diplomas.findLast((diploma) => diploma.semester <= semester) ?? null;
 }
 
-/** Adds `currentDiploma` to each student, loading each programme's diplomas once. */
+/**
+ * Adds `currentDiploma` to each student: the program of their own batch
+ * (`ownBatch`), or in a shared batch the one it studies this term.
+ */
 export async function withCurrentDiplomas<S extends { programme: string; batch: string }>(
   students: S[],
   now = new Date(),
 ) {
   const programmes = [...new Set(students.map((student) => student.programme))];
-  const [term, batchYears, diplomasByProgramme] = await Promise.all([
+  const [term, batchYears, programs, diplomasByProgramme] = await Promise.all([
     getTermOn(now),
     getBatchYears(),
+    programsOfBatches(students.map((student) => student.batch)),
     Promise.all(
       programmes.map(async (programme) => [programme, await getProgrammeDiplomas(programme)] as const),
     ).then((entries) => new Map(entries)),
   ]);
   return students.map((student) => ({
     ...student,
-    currentDiploma: currentDiploma(
-      diplomasByProgramme.get(student.programme),
-      batchYears.get(student.batch) ?? null,
-      term,
-    ),
+    ownBatch: programs.has(student.batch),
+    currentDiploma:
+      programs.get(student.batch) ??
+      currentDiploma(diplomasByProgramme.get(student.programme), batchYears.get(student.batch) ?? null, term),
   }));
 }

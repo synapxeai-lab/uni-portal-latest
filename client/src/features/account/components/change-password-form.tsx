@@ -77,7 +77,7 @@ export function ChangePasswordForm({ forced, onSuccess }: ChangePasswordFormProp
             {...register("currentPassword")}
           />
           {errors.currentPassword?.message ? (
-            <p className="text-xs text-destructive">{errors.currentPassword.message}</p>
+            <p data-error className="text-xs text-destructive">{errors.currentPassword.message}</p>
           ) : null}
         </div>
       )}
@@ -92,7 +92,7 @@ export function ChangePasswordForm({ forced, onSuccess }: ChangePasswordFormProp
           {...register("newPassword")}
         />
         {errors.newPassword?.message ? (
-          <p className="text-xs text-destructive">{errors.newPassword.message}</p>
+          <p data-error className="text-xs text-destructive">{errors.newPassword.message}</p>
         ) : null}
       </div>
       <div className="flex flex-col gap-1.5">
@@ -105,7 +105,7 @@ export function ChangePasswordForm({ forced, onSuccess }: ChangePasswordFormProp
           {...register("confirmPassword")}
         />
         {errors.confirmPassword?.message ? (
-          <p className="text-xs text-destructive">{errors.confirmPassword.message}</p>
+          <p data-error className="text-xs text-destructive">{errors.confirmPassword.message}</p>
         ) : null}
       </div>
       <Button type="submit" disabled={isSubmitting} className="mt-2">

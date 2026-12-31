@@ -3,6 +3,8 @@ import { usePathname } from "@/lib/navigation";
 import { signOut } from "@/lib/auth";
 import { LogOut, Menu, Search } from "lucide-react";
 
+import { USER_ROLE_LABELS, type UserRole } from "@portal/shared/enums";
+
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { useSearchDialog } from "@/features/search/context/search-dialog-context";
@@ -68,6 +70,7 @@ export function HeaderBar({
               {user.email}
             </span>
           ) : null}
+          <span className="text-[12px] font-semibold text-primary">{USER_ROLE_LABELS[user.role as UserRole] ?? user.role}</span>
         </div>
         <UserMenu user={user} />
         <span aria-hidden className="hidden h-[26px] w-px bg-border min-[481px]:block" />
@@ -89,10 +92,12 @@ export function Header({
   user,
   sections,
   initialUnreadCount,
+  canSearch = true,
 }: {
   user: ShellUser;
   sections: NavSection[];
   initialUnreadCount: number;
+  canSearch?: boolean;
 }) {
   const { setOpen: setSearchOpen } = useSearchDialog();
 
@@ -101,18 +106,20 @@ export function Header({
       user={user}
       sections={sections}
       fallbackTitle="Home"
-      center={<SearchBar className="max-w-md" />}
+      center={canSearch ? <SearchBar className="max-w-md" /> : null}
       actions={
         <>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Search"
-            className="lg:hidden"
-            onClick={() => setSearchOpen(true)}
-          >
-            <Search className="h-[18px] w-[18px]" />
-          </Button>
+          {canSearch ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Search"
+              className="lg:hidden"
+              onClick={() => setSearchOpen(true)}
+            >
+              <Search className="h-[18px] w-[18px]" />
+            </Button>
+          ) : null}
           <ThemeToggle />
           <NotificationsMenu initialUnreadCount={initialUnreadCount} />
         </>

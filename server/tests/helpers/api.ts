@@ -1,3 +1,6 @@
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
+
 /**
  * A signed-in API client for the API tests. Talks to the running dev server
  * (inside the container: http://localhost:4000/api) with the session cookie
@@ -27,13 +30,14 @@ export class ApiSession {
     if (this.cookie) {
       headers.Cookie = this.cookie;
     }
-    if (body !== undefined) {
+    // fetch sets the multipart content type (with its boundary) itself.
+    if (body !== undefined && !(body instanceof FormData)) {
       headers["Content-Type"] = "application/json";
     }
     const response = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || body instanceof FormData ? body : JSON.stringify(body),
     });
     const setCookie = response.headers.get("set-cookie");
     if (setCookie) {
@@ -52,6 +56,12 @@ export class ApiSession {
         return (parsed.status === "success" ? parsed.data : parsed) as T;
       },
     };
+  }
+
+  /** A file response: its status, headers and bytes. */
+  async file(path: string) {
+    const response = await fetch(`${API_BASE}${path}`, { headers: { Cookie: this.cookie } });
+    return { status: response.status, headers: response.headers, bytes: Buffer.from(await response.arrayBuffer()) };
   }
 
   get<T = unknown>(path: string) {
@@ -102,3 +112,49 @@ export function signIn(role: keyof typeof ACCOUNTS): Promise<ApiSession> {
 export function unique(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
+
+/** A 1x1 PNG with `label` appended, so each image has its own bytes. */
+export function png(label = ""): Buffer {
+  const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  return Buffer.concat([Buffer.from(pixel, "base64"), Buffer.from(label)]);
+}
+
+export const upload = (bytes: Buffer | string, name: string, type: string) =>
+  new File([typeof bytes === "string" ? bytes : new Uint8Array(bytes)], name, { type });
+
+/** Fields and files as a multipart body; an array of files repeats its field. */
+export function multipart(fields: Record<string, string | number | File | File[]>): FormData {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      form.append(name, typeof item === "number" ? String(item) : item);
+    }
+  }
+  return form;
+}
+
+/** A new student's form with the two CNIC images every new student needs. */
+export const withCnic = (fields: Record<string, string | number | File | File[]>) =>
+  multipart({
+    cnicFront: upload(png("front"), "front.png", "image/png"),
+    cnicBack: upload(png("back"), "back.png", "image/png"),
+    ...fields,
+  });
+
+/** A student's report of a bank payment, with its receipt. */
+export const bankPayment = (amount: number, fields: Record<string, string | File> = {}) =>
+  multipart({
+    amount,
+    reference: unique("TX"),
+    receipt: upload(png("receipt"), "receipt.png", "image/png"),
+    ...fields,
+  });
+
+/** Whether a stored upload with this (unique) file name is on disk; tests run in the server's container. */
+export async function isStored(folder: string, fileName: string): Promise<boolean> {
+  const names = await readdir(join(process.env.STORAGE_ROOT ?? "storage/uploads", folder)).catch(() => []);
+  return names.some((name) => name.endsWith(fileName));
+}
+
+/** What every new program needs besides its name and code. */
+export const PROGRAM_FIELDS = { type: "DIPLOMA", durationCount: 6, durationUnit: "MONTHS" } as const;

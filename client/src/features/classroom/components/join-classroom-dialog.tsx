@@ -59,7 +59,7 @@ export function JoinClassroomDialog({ open, onOpenChange, defaultCode }: JoinCla
               className="mt-1.5 font-mono"
             />
             {fieldErrors?.code ? (
-              <p className="mt-1.5 text-xs text-destructive">{fieldErrors.code[0]}</p>
+              <p data-error className="mt-1.5 text-xs text-destructive">{fieldErrors.code[0]}</p>
             ) : null}
           </div>
           <DialogFooter>

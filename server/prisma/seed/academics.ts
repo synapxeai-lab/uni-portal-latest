@@ -35,6 +35,7 @@ const DIPLOMAS: {
   head: string;
   color: string;
   bg: string;
+  type: "AWARD" | "CERTIFICATE" | "DIPLOMA";
   discountRate: number;
   description: string;
   courses: SeedCourse[];
@@ -43,6 +44,7 @@ const DIPLOMAS: {
     code: "DTM",
     name: "Level 3 Diploma in Tourism Management",
     semester: 1,
+    type: "DIPLOMA" as const,
     head: "Dr. Ayesha Khan",
     color: "#6b21a8",
     bg: "#f3e8ff",
@@ -65,6 +67,7 @@ const DIPLOMAS: {
     code: "DHM",
     name: "Level 4 Diploma in Hospitality Management",
     semester: 2,
+    type: "DIPLOMA" as const,
     head: "Mr. Bilal Ahmed",
     color: "#0f766e",
     bg: "#ccfbf1",

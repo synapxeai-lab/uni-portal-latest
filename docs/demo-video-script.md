@@ -308,11 +308,11 @@ Don't open **View password** in a video you'll share.
 
 ## Scene 11. Fees (Student, then Admin)
 
-1. As **Zain**, Fee challan → **I've paid this challan** → confirm. It now awaits approval.
-2. As the **admin**, Finance → Fees: set Status to **Awaiting approval**, search `Zain`, approve.
+1. As **Zain**, Fee challan → **I've paid this challan** → add a receipt photo → **I've paid**.
+2. As the **admin**, Finance → Fees: set Status to **Awaiting approval**, search `Zain` → **Review** → check the receipt → **Approve payment**.
 3. Open the teachers' pay tab: Nadia earns **Rs. 18,000** (2 sections × 3 credit hours × Rs. 3,000); Imran's salary is **Rs. 110,000**.
 
-**Say:** "The student reports the payment and finance approves it. Pay for visiting teachers is calculated from the credit hours they teach."
+**Say:** "The student sends the receipt and finance checks it before approving. Pay for visiting teachers is calculated from the credit hours they teach."
 
 ## Scene 12. Everyday tools
 

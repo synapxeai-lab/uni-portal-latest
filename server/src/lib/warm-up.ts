@@ -1,4 +1,5 @@
 import type { SessionUser } from "@portal/shared/auth";
+import { instituteToday, startOfMonth } from "@portal/shared/sales/dates";
 
 import { loadSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +18,8 @@ import * as dashboardService from "@/features/dashboard/services/dashboard-servi
 import * as notificationService from "@/features/notifications/services/notification-service";
 import { parseReviewFilters } from "@/features/review/lib/review-params";
 import * as reviewService from "@/features/review/services/review-service";
+import * as leadService from "@/features/sales/services/lead-service";
+import * as salesReportService from "@/features/sales/services/sales-report-service";
 import * as searchService from "@/features/search/services/search-service";
 import * as streamService from "@/features/stream/services/stream-service";
 import * as submissionService from "@/features/submissions/services/submission-service";
@@ -137,6 +140,10 @@ export async function warmUp(): Promise<void> {
       auditLogService.listAuditLogs({ page: 1 }),
       timetableService.listClashes("pending"),
       timetableService.listActiveRooms(),
+      leadService.listLeads({}),
+      leadService.getBoard({}),
+      leadService.getOptions(),
+      ...(users[0] ? [salesReportService.getReport({ from: startOfMonth(instituteToday()), to: instituteToday() }, toSessionUser(users[0]))] : []),
     ]);
 
     console.log(`[warm-up] query plans ready in ${Math.round(performance.now() - started)}ms`);

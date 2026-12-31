@@ -1,7 +1,7 @@
 import type { Prisma, Section } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
-import { DEFAULT_SECTION_LABELS, getAllBatches, getYearlyBatches } from "./batches";
+import { DEFAULT_SECTION_LABELS, getAllBatches, getYearlyBatches, programsOfBatches } from "./batches";
 
 /**
  * `Student.section` is the label typed on the student form; it doesn't by
@@ -9,7 +9,8 @@ import { DEFAULT_SECTION_LABELS, getAllBatches, getYearlyBatches } from "./batch
  * diploma of their programme, so they belong to one section per diploma of
  * their batch. This keeps those links in step: it drops links outside their
  * programme/batch and, for each diploma they have no section in yet, connects
- * the one whose label matches theirs.
+ * the one whose label matches theirs. In a program's own batch that is their
+ * only section, so a new label moves them.
  */
 export async function syncEnrolledSection(studentId: number): Promise<void> {
   const student = await prisma.student.findUnique({
@@ -20,8 +21,11 @@ export async function syncEnrolledSection(studentId: number): Promise<void> {
     return;
   }
 
+  const ownBatch = (await programsOfBatches([student.batch])).size > 0;
   const inScope = (section: (typeof student.enrolledSections)[number]) =>
-    section.department.category === student.programme && section.batch === student.batch;
+    section.department.category === student.programme &&
+    section.batch === student.batch &&
+    (!ownBatch || section.label.toLowerCase() === student.section.toLowerCase());
   const stale = student.enrolledSections.filter((section) => !inScope(section));
   const covered = new Set(student.enrolledSections.filter(inScope).map((s) => s.departmentId));
 

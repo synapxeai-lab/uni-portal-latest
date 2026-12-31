@@ -1,6 +1,7 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
 
 import type { SessionUser } from "@portal/shared/auth";
+import { isSalesRole } from "@portal/shared/enums";
 
 import { AuthError, HttpError } from "@/http/errors";
 import { resolveSession } from "@/lib/auth/session";
@@ -74,6 +75,22 @@ export function requireRole(...roles: UserRole[]): RequestHandler {
 
 export const requireAdmin = requireRole(UserRole.ADMIN);
 export const requireTeacherOrAdmin = requireRole(UserRole.ADMIN, UserRole.TEACHER);
+
+/** What a Sales login may call. */
+const SALES_PATHS = ["/account", "/avatars", "/notifications", "/sales"];
+
+/**
+ * Sales logins only work with leads. Many routes are open to every signed-in
+ * user and assume a teacher or student, so everything not listed here is
+ * closed to them - including routes added later.
+ */
+export const confineSales: RequestHandler = (req, _res, next) => {
+  const allowed = SALES_PATHS.some((path) => req.path === path || req.path.startsWith(`${path}/`));
+  if (req.user && isSalesRole(req.user.role) && !allowed) {
+    return next(new AuthError("FORBIDDEN", "You do not have permission to perform this action."));
+  }
+  next();
+};
 
 /** The signed-in user of a request that passed requireAuth. */
 export function currentUser(req: Request): SessionUser {

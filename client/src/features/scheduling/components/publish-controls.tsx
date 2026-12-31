@@ -81,7 +81,7 @@ export function PublishControls({
             name="scheduledFor"
             value={scheduledForInstant ? scheduledForInstant.toISOString() : ""}
           />
-          {fieldError ? <p className="text-xs text-destructive">{fieldError}</p> : null}
+          {fieldError ? <p data-error className="text-xs text-destructive">{fieldError}</p> : null}
         </div>
       ) : null}
 

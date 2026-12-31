@@ -20,7 +20,7 @@ import { QueryView } from "@/app/route-states";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useRouter } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
-import { queryString, universityAction, useBatches, useProgrammeCategories, useUniversityQuery } from "@/features/academics/api";
+import { queryString, universityAction, useProgrammeCategories, useUniversityQuery } from "@/features/academics/api";
 import { ClassicStudentModal } from "@/features/academics/components/classic-student-modal";
 import { LoginCreatedDialog, type CreatedLogin, type StudentRecord } from "@/features/academics/components/people-dialogs";
 import { ordinal, runAction, TableCard } from "@/features/academics/components/ui";
@@ -56,8 +56,9 @@ export default function StudentsPage() {
     keepPrevious: true,
   });
   const categories = useProgrammeCategories().data?.categories ?? [];
-  const batches = useBatches().data?.batches ?? [];
   const students = useMemo(() => query.data?.students ?? [], [query.data]);
+  // Only batches with students, else every program's runs would crowd the row.
+  const batches = useMemo(() => [...new Set(students.map((s) => s.batch))].sort((a, b) => b.localeCompare(a)), [students]);
 
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<StudentRecord | null>(null);
@@ -125,7 +126,7 @@ export default function StudentsPage() {
                   <TableRow>
                     <TableHead>#</TableHead>
                     <TableHead>Student</TableHead>
-                    <TableHead>Current Diploma</TableHead>
+                    <TableHead>Program</TableHead>
                     <TableHead>Batch / Section</TableHead>
                     <TableHead>Contact</TableHead>
                     <TableHead>CNIC</TableHead>
@@ -157,7 +158,7 @@ export default function StudentsPage() {
                             >
                               {s.currentDiploma.code}
                             </span>
-                            <div className={muted}>{ordinal(s.currentDiploma.semester)} Semester</div>
+                            {s.ownBatch ? null : <div className={muted}>{ordinal(s.currentDiploma.semester)} Semester</div>}
                           </>
                         ) : (
                           "—"

@@ -71,7 +71,7 @@ export function EditUserDialog({ user, open, onOpenChange, onUpdated }: EditUser
                 autoFocus
               />
               {fieldErrors?.name ? (
-                <p className="text-xs text-destructive">{fieldErrors.name[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.name[0]}</p>
               ) : null}
             </div>
 
@@ -86,7 +86,7 @@ export function EditUserDialog({ user, open, onOpenChange, onUpdated }: EditUser
                 maxLength={255}
               />
               {fieldErrors?.email ? (
-                <p className="text-xs text-destructive">{fieldErrors.email[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.email[0]}</p>
               ) : null}
             </div>
 
@@ -100,7 +100,7 @@ export function EditUserDialog({ user, open, onOpenChange, onUpdated }: EditUser
                 ))}
               </Select>
               {fieldErrors?.role ? (
-                <p className="text-xs text-destructive">{fieldErrors.role[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.role[0]}</p>
               ) : null}
             </div>
           </div>

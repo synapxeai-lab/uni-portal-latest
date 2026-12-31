@@ -48,6 +48,7 @@ const TeachersPage = lazy(() => import("@/pages/university/teachers-page"));
 const TeacherPage = lazy(() => import("@/pages/university/teacher-page"));
 const StudentsPage = lazy(() => import("@/pages/university/students-page"));
 const StudentPage = lazy(() => import("@/pages/university/student-page"));
+const StudentDocumentsPage = lazy(() => import("@/pages/university/student-documents-page"));
 const OfferingsPage = lazy(() => import("@/pages/university/offerings-page"));
 const BatchOfferingsPage = lazy(() => import("@/pages/university/batch-offerings-page"));
 const AssignTeachersPage = lazy(() => import("@/pages/university/assign-teachers-page"));
@@ -64,6 +65,12 @@ const GradesPage = lazy(() => import("@/pages/university/grades-page"));
 const MyMarksPage = lazy(() => import("@/pages/university/my-marks-page"));
 const TranscriptPage = lazy(() => import("@/pages/university/transcript-page"));
 const FeesPage = lazy(() => import("@/pages/university/fees-page"));
+const SalesDashboardPage = lazy(() => import("@/pages/sales/sales-dashboard-page"));
+const LeadsPage = lazy(() => import("@/pages/sales/leads-page"));
+const LeadPage = lazy(() => import("@/pages/sales/lead-page"));
+const AdmissionsPage = lazy(() => import("@/pages/sales/admissions-page"));
+const AdmissionReviewPage = lazy(() => import("@/pages/sales/admission-review-page"));
+const AdmissionFormPage = lazy(() => import("@/pages/sales/admission-form-page"));
 const MyChallansPage = lazy(() => import("@/pages/university/my-challans-page"));
 
 export function AppRoutes() {
@@ -73,6 +80,8 @@ export function AppRoutes() {
       <Routes>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/login" element={<LoginPage />} />
+        {/* Opened by parents from a private link, without signing in. */}
+        <Route path="/admission" element={<AdmissionFormPage />} />
 
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
@@ -100,6 +109,15 @@ export function AppRoutes() {
             <Route path="/marks/:sectionId/:courseId/:enrollmentId" element={<TeachingMarksPage />} />
             <Route path="/attendance" element={<TeachingAttendancePage />} />
             <Route path="/attendance/:sectionId/:courseId" element={<TeachingAttendancePage />} />
+          </Route>
+          <Route element={<RoleRoute roles={[UserRole.ADMIN, UserRole.SALES, UserRole.SALES_LEAD]} denied="sales" />}>
+            <Route path="/sales" element={<SalesDashboardPage />} />
+            <Route path="/sales/leads" element={<LeadsPage />} />
+            <Route path="/sales/leads/:id" element={<LeadPage />} />
+          </Route>
+          <Route element={<RoleRoute roles={[UserRole.ADMIN]} denied="admin" />}>
+            <Route path="/sales/admissions" element={<AdmissionsPage />} />
+            <Route path="/sales/admissions/:id" element={<AdmissionReviewPage />} />
           </Route>
           <Route path="/classes" element={<ClassesPage />} />
           <Route path="/classes/:classroomId" element={<ClassroomLayout />}>
@@ -146,6 +164,7 @@ export function AppRoutes() {
           <Route path="teachers/:id" element={<TeacherPage />} />
           <Route path="students" element={<StudentsPage />} />
           <Route path="students/:id" element={<StudentPage />} />
+          <Route path="students/:id/documents" element={<StudentDocumentsPage />} />
           <Route path="offerings" element={<OfferingsPage />} />
           <Route path="offerings/:departmentId/:batch" element={<BatchOfferingsPage />} />
           <Route path="assign-teachers" element={<AssignTeachersPage />} />

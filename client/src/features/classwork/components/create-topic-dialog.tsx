@@ -65,7 +65,7 @@ export function CreateTopicDialog({
           <div className="py-4">
             <Input name="title" placeholder="e.g. Week 1" required maxLength={100} autoFocus />
             {fieldErrors?.title ? (
-              <p className="mt-1.5 text-xs text-destructive">{fieldErrors.title[0]}</p>
+              <p data-error className="mt-1.5 text-xs text-destructive">{fieldErrors.title[0]}</p>
             ) : null}
           </div>
 

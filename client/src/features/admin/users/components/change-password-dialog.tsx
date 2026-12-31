@@ -82,7 +82,7 @@ export function ChangePasswordDialog({ user, open, onOpenChange, onChanged }: Ch
                 {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </Button>
             </div>
-            {passwordError ? <p className="text-xs text-destructive">{passwordError}</p> : null}
+            {passwordError ? <p data-error className="text-xs text-destructive">{passwordError}</p> : null}
           </div>
 
           <DialogFooter>

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { feeForCourses } from "@/features/academics/lib/challans";
 
-import { ApiSession, signIn, unique } from "./helpers/api";
+import { ApiSession, signIn, unique, withCnic } from "./helpers/api";
 
 interface OfferedCourse {
   id: number;
@@ -48,7 +48,7 @@ describe("student registration", () => {
 
   beforeAll(async () => {
     admin = await signIn("admin");
-    const created = await admin.post<{ student: { id: number }; login: { email: string; password: string } }>("/students", {
+    const created = await admin.post<{ student: { id: number }; login: { email: string; password: string } }>("/students", withCnic({
       name: "Registration Tester",
       rollNo: unique("REG"),
       email: `${unique("reg")}@eithm.edu.pk`,
@@ -69,7 +69,7 @@ describe("student registration", () => {
       guardianCnic: cnic(),
       guardianRelationship: "Father",
       guardianEmail: "g@example.com",
-    });
+    }));
     studentId = created.data.student.id;
     student = await new ApiSession().firstLogin(created.data.login.email, created.data.login.password);
   });
@@ -140,7 +140,7 @@ describe("student registration", () => {
 describe("deleting a registered student", () => {
   it("takes them off their classes' rosters", async () => {
     const admin = await signIn("admin");
-    const created = await admin.post<{ student: { id: number }; login: { email: string; password: string } }>("/students", {
+    const created = await admin.post<{ student: { id: number }; login: { email: string; password: string } }>("/students", withCnic({
       name: "Roster Leaver",
       rollNo: unique("LEAVE"),
       email: `${unique("leave")}@eithm.edu.pk`,
@@ -161,7 +161,7 @@ describe("deleting a registered student", () => {
       guardianCnic: cnic(),
       guardianRelationship: "Father",
       guardianEmail: "g@example.com",
-    });
+    }));
     const student = await new ApiSession().firstLogin(created.data.login.email, created.data.login.password);
     const page = (await student.get<MyRegistration>("/my/registration")).data;
     const course = page.courses[0];
@@ -203,7 +203,7 @@ describe("a student login created on the Users page", () => {
     expect(summary.data.profile).toBeNull();
 
     // Adding the student record with the same email links this login (no new one).
-    const record = await admin.post<{ student: { id: number; userId: string }; login: unknown }>("/students", {
+    const record = await admin.post<{ student: { id: number; userId: string }; login: unknown }>("/students", withCnic({
       name: "Users Page Student",
       rollNo: unique("UP"),
       email,
@@ -224,7 +224,7 @@ describe("a student login created on the Users page", () => {
       guardianCnic: cnic(),
       guardianRelationship: "Father",
       guardianEmail: "g@example.com",
-    });
+    }));
     expect(record.data.login).toBeNull();
     expect(record.data.student.userId).toBe(created.data.user.id);
 

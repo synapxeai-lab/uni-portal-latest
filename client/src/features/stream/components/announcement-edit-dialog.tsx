@@ -97,7 +97,7 @@ export function AnnouncementEditDialog({
                 autoFocus
               />
               {fieldErrors?.content ? (
-                <p className="mt-1.5 text-xs text-destructive">{fieldErrors.content[0]}</p>
+                <p data-error className="mt-1.5 text-xs text-destructive">{fieldErrors.content[0]}</p>
               ) : null}
             </div>
 

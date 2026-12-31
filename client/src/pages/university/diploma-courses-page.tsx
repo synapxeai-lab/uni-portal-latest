@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useParams } from "react-router";
-import { ChevronRight, Clock, Plus } from "lucide-react";
+import { BookOpen, ChevronRight, Clock, Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { PageContainer } from "@/components/page/page-container";
@@ -13,18 +13,21 @@ import {
   ClassicModal,
   ClassicPageHeader,
   ModalActions,
+  RowButton,
   SearchBox,
   StatusPill,
   TableEmpty,
 } from "@/components/classic/classic";
 import { QueryView } from "@/app/route-states";
 import { universityAction, useDepartment, useUniversityQuery } from "@/features/academics/api";
+import { CourseFormModal, FeeAmount } from "@/features/academics/components/classic-course-modals";
 import type { Course, Department } from "@/features/academics/types";
+import { cn } from "@/lib/utils";
 
 /**
  * A diploma's courses (admin): an exact replica of the old University
- * Portal's page - one row per course opening it, and "Add Course" to add any
- * existing course (a copy with the same code) to this diploma.
+ * Portal's page - one row per course opening it, with Edit (name, credits, fee…) beside it. "New Course" creates one here; "Add
+ * Existing Course" copies one from another program, with the same code.
  */
 
 const rowClass =
@@ -88,7 +91,7 @@ function AddExistingCourseModal({ department, onClose }: { department: Departmen
         {query.isPending ? (
           <TableEmpty>Loading courses…</TableEmpty>
         ) : options.length === 0 ? (
-          <TableEmpty>{q ? "No courses match your search." : "Every course is already in this programme."}</TableEmpty>
+          <TableEmpty>{q ? "No courses match your search." : "Every course is already in this program."}</TableEmpty>
         ) : (
           options.map(({ course, programmes }) => (
             <div key={course.code} className={rowClass}>
@@ -119,47 +122,64 @@ function AddExistingCourseModal({ department, onClose }: { department: Departmen
 export default function DiplomaCoursesPage() {
   const id = Number(useParams().id);
   const query = useDepartment(id);
-  const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<Course | null>(null);
+  const [adding, setAdding] = useState<"existing" | "new" | null>(null);
   const department = query.data?.department;
 
   return (
     <PageContainer className="gap-0">
-      <BackLink fallback={`/admin/diplomas/${id}`}>Back to {department?.name ?? "diploma"}</BackLink>
+      <BackLink fallback={`/admin/diplomas/${id}`}>Back to {department?.name ?? "program"}</BackLink>
       <div className="mt-4">
         <QueryView query={query} loading={<ListSkeleton rows={5} />}>
           {({ department: d }) => (
             <>
               <ClassicPageHeader
                 title="Courses"
-                subtitle={`${d.name} · ${d.courses.length} courses`}
+                subtitle={`${d.name} · ${d.courses.length} ${d.courses.length === 1 ? "course" : "courses"}`}
                 action={
-                  <ClassicButton onClick={() => setAdding(true)}>
-                    <Plus className="size-4" /> Add Course
-                  </ClassicButton>
+                  <div className="flex flex-wrap gap-2">
+                    <ClassicButton variant="outline" onClick={() => setAdding("existing")}>
+                      <BookOpen className="size-4" /> Add Existing Course
+                    </ClassicButton>
+                    <ClassicButton onClick={() => setAdding("new")}>
+                      <Plus className="size-4" /> New Course
+                    </ClassicButton>
+                  </div>
                 }
               />
               {d.courses.length === 0 ? (
-                <TableEmpty>No courses in this diploma yet.</TableEmpty>
+                <TableEmpty>No courses in this program yet.</TableEmpty>
               ) : (
                 <div className="mb-6 flex flex-col gap-[0.6rem]">
                   {d.courses.map((c) => (
-                    <Link key={c.id} href={`/admin/courses/${c.id}`} className={rowClass}>
-                      <CodeBadge code={c.code} department={d} />
-                      <div className="min-w-0 flex-1 max-[720px]:order-1 max-[720px]:basis-full">
-                        <p className="text-[0.87rem] font-semibold text-foreground">{c.name}</p>
-                      </div>
-                      <span className="max-[720px]:order-2">
-                        <StatusPill tone={c.status === "ACTIVE" ? "success" : "muted"}>{c.status === "ACTIVE" ? "Active" : "Inactive"}</StatusPill>
-                      </span>
-                      <span className="max-[720px]:order-3">
-                        <Credits hours={c.creditHours} />
-                      </span>
-                      <ChevronRight className="size-4 shrink-0 text-border-strong max-[720px]:order-4" aria-hidden />
-                    </Link>
+                    <div key={c.id} className={cn(rowClass, "max-[720px]:flex-nowrap")}>
+                      <Link
+                        href={`/admin/courses/${c.id}`}
+                        className="flex min-w-0 flex-1 items-center gap-[0.9rem] max-[1000px]:flex-wrap"
+                      >
+                        <CodeBadge code={c.code} department={d} />
+                        <div className="min-w-0 flex-1 max-[1000px]:order-1 max-[1000px]:basis-full">
+                          <p className="text-[0.87rem] font-semibold text-foreground">{c.name}</p>
+                        </div>
+                        <span className="inline-flex items-center max-[1000px]:order-2">
+                          <StatusPill tone={c.status === "ACTIVE" ? "success" : "muted"}>{c.status === "ACTIVE" ? "Active" : "Inactive"}</StatusPill>
+                        </span>
+                        <span className="inline-flex items-center max-[1000px]:order-3">
+                          <Credits hours={c.creditHours} />
+                        </span>
+                        <span className="inline-flex min-w-[5.5rem] items-center justify-end text-xs tabular-nums max-[1000px]:order-4 max-[1000px]:min-w-0">
+                          <FeeAmount fee={(c.fee ?? 0) + (c.extraFees ?? []).reduce((sum, f) => sum + f.amount, 0)} discountRate={c.discountRate} />
+                        </span>
+                        <ChevronRight className="size-4 shrink-0 text-border-strong max-[1000px]:order-5" aria-hidden />
+                      </Link>
+                      <RowButton kind="edit" icon={Pencil} label="Edit" title={`Edit ${c.name}`} aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)} />
+                    </div>
                   ))}
                 </div>
               )}
-              {adding ? <AddExistingCourseModal department={d} onClose={() => setAdding(false)} /> : null}
+              {adding === "existing" ? <AddExistingCourseModal department={d} onClose={() => setAdding(null)} /> : null}
+              {adding === "new" ? <CourseFormModal departmentId={d.id} onClose={() => setAdding(null)} /> : null}
+              {editing ? <CourseFormModal departmentId={d.id} course={editing} onClose={() => setEditing(null)} /> : null}
             </>
           )}
         </QueryView>

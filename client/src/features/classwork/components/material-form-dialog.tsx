@@ -119,7 +119,7 @@ export function MaterialFormDialog({
                 autoFocus
               />
               {fieldErrors?.title ? (
-                <p className="text-xs text-destructive">{fieldErrors.title[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.title[0]}</p>
               ) : null}
             </div>
 
@@ -133,7 +133,7 @@ export function MaterialFormDialog({
                 maxLength={2000}
               />
               {fieldErrors?.description ? (
-                <p className="text-xs text-destructive">{fieldErrors.description[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.description[0]}</p>
               ) : null}
             </div>
 
@@ -147,7 +147,7 @@ export function MaterialFormDialog({
                 defaultValue={material?.url ?? ""}
               />
               {fieldErrors?.url ? (
-                <p className="text-xs text-destructive">{fieldErrors.url[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.url[0]}</p>
               ) : null}
             </div>
 
@@ -162,7 +162,7 @@ export function MaterialFormDialog({
                 ))}
               </Select>
               {fieldErrors?.topicId ? (
-                <p className="text-xs text-destructive">{fieldErrors.topicId[0]}</p>
+                <p data-error className="text-xs text-destructive">{fieldErrors.topicId[0]}</p>
               ) : null}
             </div>
 

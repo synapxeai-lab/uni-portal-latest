@@ -15,7 +15,7 @@ import { ProgrammeDialog } from "@/features/academics/components/structure-dialo
 import { ColourTile, ProgrammeIcon, runAction } from "@/features/academics/components/ui";
 import type { ProgrammeCategory } from "@/features/academics/types";
 
-/** Main programmes (Culinary, CPD...), each opening its diplomas. */
+/** Main programmes (Culinary, CPD...), each opening its programs. */
 export default function ProgrammesPage() {
   const categoriesQuery = useProgrammeCategories();
   const departments = useDepartments().data?.departments ?? [];
@@ -29,7 +29,7 @@ export default function ProgrammesPage() {
         <PageContainer>
           <SectionHeader
             title="Programmes"
-            description={`${departments.length} diplomas across ${categories.length} main programmes`}
+            description={`${departments.length} programs across ${categories.length} main programmes`}
             breadcrumbs={[{ label: "Programmes" }]}
             actions={
               <Button onClick={() => setEditing("new")}>
@@ -63,7 +63,7 @@ export default function ProgrammesPage() {
                     </Link>
                     <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
-                        <Layers className="h-3.5 w-3.5" /> {diplomas.length} diplomas
+                        <Layers className="h-3.5 w-3.5" /> {diplomas.length} programs
                       </span>
                       <span className="flex items-center gap-1">
                         <BookOpen className="h-3.5 w-3.5" /> {courses} courses
@@ -80,7 +80,7 @@ export default function ProgrammesPage() {
                         variant="outline"
                         size="sm"
                         disabled={diplomas.length > 0}
-                        title={diplomas.length > 0 ? "Delete or move its diplomas first" : undefined}
+                        title={diplomas.length > 0 ? "Delete or move its programs first" : undefined}
                         onClick={() => setDeleting(category)}
                       >
                         <Trash2 /> Delete

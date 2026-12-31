@@ -6,8 +6,24 @@ export const UserRole = {
   ADMIN: "ADMIN",
   TEACHER: "TEACHER",
   STUDENT: "STUDENT",
+  SALES: "SALES",
+  SALES_LEAD: "SALES_LEAD",
 } as const;
 export type UserRole = (typeof UserRole)[keyof typeof UserRole];
+
+/** Role names as people see them. */
+export const USER_ROLE_LABELS: Record<UserRole, string> = {
+  ADMIN: "Admin",
+  TEACHER: "Teacher",
+  STUDENT: "Student",
+  SALES: "Sales Member",
+  SALES_LEAD: "Sales Lead",
+};
+
+/** Sales logins (members and leads) work only in the Sales pages. */
+export const isSalesRole = (role: string) => role === UserRole.SALES || role === UserRole.SALES_LEAD;
+/** Who manages the whole team's leads: edits and reassigns any, sees everyone's numbers, sets targets. */
+export const managesSales = (role: string) => role === UserRole.SALES_LEAD || role === UserRole.ADMIN;
 
 export const UserStatus = {
   ACTIVE: "ACTIVE",
@@ -123,6 +139,8 @@ export const NotificationType = {
   TIMESLOT_CLASH: "TIMESLOT_CLASH",
   TIMESLOT_RESOLVED: "TIMESLOT_RESOLVED",
   TIMESLOT_CLASH_REPORTED: "TIMESLOT_CLASH_REPORTED",
+  LEAD_UPDATE: "LEAD_UPDATE",
+  FEE_UPDATE: "FEE_UPDATE",
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

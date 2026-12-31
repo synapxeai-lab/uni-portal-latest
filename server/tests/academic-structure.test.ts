@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { computeStudentSemester, currentDiploma, termOn } from "@/features/academics/lib/terms";
 import { applyDiscount, courseTotalFee } from "@/features/academics/lib/fee";
 
-import { type ApiSession, signIn, unique } from "./helpers/api";
+import { type ApiSession, signIn, unique, PROGRAM_FIELDS } from "./helpers/api";
 
 interface Category {
   id: number;
@@ -12,6 +12,7 @@ interface Category {
   label: string;
 }
 interface Department {
+  batches: { name: string; startsOn: string; endsOn: string }[];
   id: number;
   code: string;
   semester: number;
@@ -101,7 +102,7 @@ describe("academic structure API", () => {
   });
 
   it("numbers diplomas within a programme and refuses a semester clash", async () => {
-    const base = { color: "#000", bg: "#fff", description: "d", head: "h", category: category.key };
+    const base = { color: "#000", bg: "#fff", description: "d", head: "h", ...PROGRAM_FIELDS, category: category.key };
     first = (
       await admin.post<{ department: Department }>("/departments", {
         ...base,
@@ -188,12 +189,39 @@ describe("academic structure API", () => {
     expect(list.data.details).toContainEqual({ name: batch, year });
   });
 
+  it("keeps a program's category and timeframe, and checks them", async () => {
+    const body = { name: unique("Award in Testing"), code: unique("AT"), color: "#000", bg: "#fff", category: category.key };
+    const missing = await admin.post("/departments", body);
+    expect(missing.status).toBe(400);
+    expect(Object.keys((missing.body as { fieldErrors?: object }).fieldErrors ?? {})).toEqual(
+      expect.arrayContaining(["type", "durationCount", "durationUnit"]),
+    );
+    const program = { ...body, type: "AWARD", durationCount: 6, durationUnit: "WEEKS" };
+    for (const wrong of [{ durationCount: 0 }, { durationCount: 1.5 }, { type: "DEGREE" }]) {
+      expect((await admin.post("/departments", { ...program, ...wrong })).status).toBe(400);
+    }
+    // Head and description are optional.
+    const created = await admin.post<{ department: Department }>("/departments", program);
+    expect(created.status).toBe(201);
+    const { id } = created.data.department;
+    try {
+      expect(created.data.department).toMatchObject({ type: "AWARD", durationCount: 6, durationUnit: "WEEKS", head: "" });
+      // It has no dates of its own, and no batch until one is added.
+      expect(created.data.department.batches).toEqual([]);
+      const renamed = await admin.put<{ department: Department }>(`/departments/${id}`, { head: "Hina Malik" });
+      expect(renamed.data.department).toMatchObject({ head: "Hina Malik", type: "AWARD" });
+    } finally {
+      await admin.delete(`/departments/${id}`);
+    }
+  });
+
   it("gives a diploma added later Sections A and B in every existing batch", async () => {
     const created = await admin.post<{ department: Department }>("/departments", {
       color: "#000",
       bg: "#fff",
       description: "d",
       head: "h",
+      ...PROGRAM_FIELDS,
       category: category.key,
       name: unique("Diploma Late"),
       code: unique("DL"),

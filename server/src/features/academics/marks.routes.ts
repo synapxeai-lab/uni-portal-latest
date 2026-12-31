@@ -1,12 +1,18 @@
-import { Router } from "express";
+import { type Request, type Response, Router } from "express";
+import { z } from "zod";
 
-import { parseInput } from "@/http/validate";
+import { sendStoredFile } from "@/http/stored-file";
+import { multipart } from "@/http/upload";
+import { parseInput, parseParams } from "@/http/validate";
 import { cached } from "@/lib/cache/tagged-cache";
 import { CacheTags, CacheTtl, invalidateUniversity } from "@/lib/cache/tags";
+import { extractUploadedFiles } from "@/lib/storage/extract-files";
+import { dispositionFor, PERSONAL_FILE_CACHE_CONTROL, type StoredUpload } from "@/lib/storage/stored-uploads";
 import { currentUser, requireAdmin, requireRole, requireTeacherOrAdmin } from "@/middleware/auth";
 import { UserRole } from "@/generated/prisma/enums";
 
 import { done, intParam } from "./lib/http";
+import * as assessmentFiles from "./services/assessment-file-service";
 import * as marks from "./services/marks-service";
 import * as results from "./services/student-results-service";
 
@@ -65,6 +71,48 @@ marksRouter.put("/marks/assessments/:assessmentId/marks", requireTeacherOrAdmin,
   const result = await marks.saveMarks(currentUser(req), intParam(req, "assessmentId", "assessment ID"), records);
   invalidateUniversity();
   done(res, { ...result, message: "Marks saved." });
+});
+
+// ---- Files kept with a marks item ------------------------------------------------------
+
+const fileIdParam = (req: Request) =>
+  parseParams(z.object({ fileId: z.uuid() }), { fileId: req.params.fileId }, "Invalid file.").fileId;
+
+const sendAssessmentFile = (req: Request, res: Response, file: StoredUpload) =>
+  sendStoredFile(req, res, {
+    storageKey: file.storageKey,
+    contentType: file.mimeType,
+    cacheControl: PERSONAL_FILE_CACHE_CONTROL,
+    contentLength: file.size,
+    contentDisposition: dispositionFor(file.fileName, req.query.download === "1"),
+  });
+
+// With an enrollmentId the files are that student's checked paper, else the assessment's own.
+marksRouter.post("/marks/assessments/:assessmentId/files", requireTeacherOrAdmin, multipart, async (req, res) => {
+  const { enrollmentId } = parseInput(
+    z.object({ enrollmentId: z.coerce.number().int().positive("Invalid registration").optional() }),
+    req.body ?? {},
+  );
+  const result = await assessmentFiles.addAssessmentFiles(
+    currentUser(req),
+    intParam(req, "assessmentId", "assessment ID"),
+    enrollmentId ?? null,
+    extractUploadedFiles(req),
+  );
+  invalidateUniversity();
+  done(res, { ...result, message: result.added === 1 ? "File attached." : `${result.added} files attached.` }, 201);
+});
+
+marksRouter.get("/marks/assessments/:assessmentId/files/:fileId", requireTeacherOrAdmin, async (req, res) => {
+  const assessmentId = intParam(req, "assessmentId", "assessment ID");
+  await sendAssessmentFile(req, res, await assessmentFiles.getAssessmentFile(currentUser(req), assessmentId, fileIdParam(req)));
+});
+
+marksRouter.delete("/marks/assessments/:assessmentId/files/:fileId", requireTeacherOrAdmin, async (req, res) => {
+  const assessmentId = intParam(req, "assessmentId", "assessment ID");
+  const file = await assessmentFiles.deleteAssessmentFile(currentUser(req), assessmentId, fileIdParam(req));
+  invalidateUniversity();
+  done(res, { message: `${file.fileName} removed.` });
 });
 
 marksRouter.put("/marks/enrollments/:enrollmentId/marks", requireTeacherOrAdmin, async (req, res) => {
@@ -134,6 +182,11 @@ marksRouter.delete("/grades/releases/:courseId", requireTeacherOrAdmin, async (r
 // ---- Students --------------------------------------------------------------------------
 
 const student = requireRole(UserRole.STUDENT);
+
+// The student's own checked paper.
+marksRouter.get("/my/marks/files/:fileId", student, async (req, res) => {
+  await sendAssessmentFile(req, res, await assessmentFiles.getMyAssessmentFile(currentUser(req).id, fileIdParam(req)));
+});
 
 marksRouter.get("/my/marks", student, async (req, res) => {
   const userId = currentUser(req).id;

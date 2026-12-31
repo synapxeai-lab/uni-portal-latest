@@ -2,18 +2,12 @@ import Link from "@/components/ui/link";
 import { AlertCircle, Archive, BookOpen, CheckCircle2, ChevronRight, ListTodo } from "lucide-react";
 
 import { StatCard } from "@/components/page/stat-card";
-import { EmptyState } from "@/components/states/empty-state";
 import { Card } from "@/components/ui/card";
-import { ClassroomCard } from "@/features/classroom/components/classroom-card";
-import type { ClassroomSummary } from "@/features/classroom/types";
 
 import type { StudentDashboardData } from "../types";
-import { ArchivedClassroomsSection } from "./archived-classrooms-section";
 import { DashboardSection } from "./dashboard-section";
 import { DashboardStatGrid } from "./dashboard-stat-grid";
 import { UpcomingDeadlinesList } from "./upcoming-deadlines-list";
-
-const CLASS_PREVIEW_LIMIT = 6;
 
 const ATTENTION_LINKS = [
   {
@@ -36,15 +30,8 @@ const ATTENTION_LINKS = [
   },
 ] as const;
 
-interface StudentDashboardViewProps {
-  data: StudentDashboardData;
-  /** The student's active classrooms, from the same query the /classes page uses. */
-  classrooms: ClassroomSummary[];
-}
-
-export function StudentDashboardView({ data, classrooms }: StudentDashboardViewProps) {
-  const classPreview = classrooms.slice(0, CLASS_PREVIEW_LIMIT);
-
+/** The classes themselves are on the Classes and Archived classes pages. */
+export function StudentDashboardView({ data }: { data: StudentDashboardData }) {
   return (
     <div className="flex flex-col gap-8">
       <DashboardStatGrid>
@@ -68,7 +55,7 @@ export function StudentDashboardView({ data, classrooms }: StudentDashboardViewP
           compact
           tone="neutral"
           label="Archived classes"
-          value={data.archivedClassrooms.length}
+          value={data.archivedClassroomCount}
           icon={Archive}
           href="/archived"
         />
@@ -111,33 +98,6 @@ export function StudentDashboardView({ data, classrooms }: StudentDashboardViewP
           </Card>
         </DashboardSection>
       </div>
-
-      <DashboardSection
-        title="Your classes"
-        links={
-          classrooms.length > CLASS_PREVIEW_LIMIT
-            ? [{ href: "/classes", label: `View all ${classrooms.length} classes` }]
-            : [{ href: "/classes", label: "All classes" }]
-        }
-      >
-        {classPreview.length === 0 ? (
-          <EmptyState
-            icon={BookOpen}
-            title="You're not enrolled in any classes yet"
-            description="Ask your teacher for a class code, then join from the Classes page."
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-            {classPreview.map((classroom) => (
-              <ClassroomCard key={classroom.id} classroom={classroom} />
-            ))}
-          </div>
-        )}
-      </DashboardSection>
-
-      <DashboardSection title="Archived classes" description="Read-only classes you were part of.">
-        <ArchivedClassroomsSection classrooms={data.archivedClassrooms} />
-      </DashboardSection>
     </div>
   );
 }

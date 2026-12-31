@@ -1,4 +1,7 @@
+import { Fragment } from "react";
 import { ClipboardList } from "lucide-react";
+
+import { periodLabel } from "@portal/shared/academics/terms";
 
 import { PageContainer } from "@/components/page/page-container";
 import { SectionHeader } from "@/components/page/section-header";
@@ -11,6 +14,7 @@ import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useRouter, useSearchParams } from "@/lib/navigation";
 import { useUniversityQuery } from "@/features/academics/api";
+import { type AssessmentFile, AssessmentFileRow } from "@/features/academics/components/assessment-files";
 import { categoryLabel } from "@/features/academics/lib/marks";
 
 interface CourseMarks {
@@ -28,13 +32,14 @@ interface CourseMarks {
     total: number;
     /** The item's own share of the course, when the teacher gave it one. */
     itemWeightage: number | null;
+    /** The student's own checked paper, when the teacher attached it. */
+    files: Pick<AssessmentFile, "id" | "fileName" | "mimeType" | "size">[];
   }[];
 }
 interface MyMarks {
   groups: { semester: string; year: number; courses: CourseMarks[] }[];
 }
 
-const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
 
 /** One course's marksheet: each assessment category of the scheme, with its items and marks. */
 function CourseMarksheet({ course }: { course: CourseMarks }) {
@@ -98,20 +103,34 @@ function CategoryBlock({ label, weightage, items }: { label: string; weightage: 
         </TableRow>
       ) : (
         items.map((m) => (
-          <TableRow key={m.id}>
-            <TableCell className="pl-6">
-              {m.title}
-              {m.itemWeightage !== null ? (
-                <span className="text-xs text-muted-foreground"> · {Math.round(m.itemWeightage * 100) / 100}% of the course</span>
-              ) : null}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {m.obtained === null ? <span className="text-muted-foreground">Not marked</span> : `${m.obtained} / ${m.total}`}
-            </TableCell>
-            <TableCell className="text-right tabular-nums text-muted-foreground">
-              {m.obtained === null ? "-" : `${Math.round((m.obtained / m.total) * 1000) / 10}%`}
-            </TableCell>
-          </TableRow>
+          <Fragment key={m.id}>
+            <TableRow>
+              <TableCell className="pl-6">
+                {m.title}
+                {m.itemWeightage !== null ? (
+                  <span className="text-xs text-muted-foreground"> · {Math.round(m.itemWeightage * 100) / 100}% of the course</span>
+                ) : null}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {m.obtained === null ? <span className="text-muted-foreground">Not marked</span> : `${m.obtained} / ${m.total}`}
+              </TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">
+                {m.obtained === null ? "-" : `${Math.round((m.obtained / m.total) * 1000) / 10}%`}
+              </TableCell>
+            </TableRow>
+            {m.files.length > 0 ? (
+              <TableRow>
+                <TableCell colSpan={3} className="pl-6 pt-0">
+                  {/* w-0 + min-w-full: a long file name is cut short instead of widening the table. */}
+                  <div className="w-0 min-w-full">
+                    {m.files.map((file) => (
+                      <AssessmentFileRow key={file.id} file={file} url={`/api/my/marks/files/${file.id}`} />
+                    ))}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : null}
+          </Fragment>
         ))
       )}
     </>
@@ -148,7 +167,7 @@ export default function MyMarksPage() {
                     onChange={(e) => router.replace(`/my-marks?course=${e.target.value}`)}
                   >
                     {groups.map((group) => (
-                      <optgroup key={`${group.semester}-${group.year}`} label={`${titleCase(group.semester)} ${group.year}`}>
+                      <optgroup key={`${group.semester}-${group.year}`} label={periodLabel(group)}>
                         {group.courses.map((c) => (
                           <option key={c.enrollmentId} value={c.enrollmentId}>
                             {c.code} {c.name} · Section {c.section.label}

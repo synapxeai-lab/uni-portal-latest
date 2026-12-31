@@ -11,6 +11,7 @@ import { ClassroomMembershipRole, ClassroomMembershipStatus, UserRole } from "@/
  * - a teacher's or admin's posts, materials, assignments and files in classrooms
  *   that stay are handed to the heir, so students keep their coursework;
  *   a student's own posts, submissions and files are deleted;
+ * - its sales leads are handed to the heir;
  * - comments, timetable slots/requests, invitations, memberships and audit-log
  *   entries made by the account are deleted.
  *
@@ -84,6 +85,7 @@ export async function deleteAccountTx(
     await tx.material.deleteMany(mine);
     await tx.file.deleteMany({ where: { uploadedById: userId } });
   }
+  await tx.lead.updateMany({ where: { ownerId: userId }, data: { ownerId: heirId } });
   await tx.timetableClash.deleteMany({ where: { requestedById: userId } });
   await tx.timetableSlot.deleteMany({ where: { teacherId: userId } });
   await tx.invitation.deleteMany({ where: { invitedById: userId } });

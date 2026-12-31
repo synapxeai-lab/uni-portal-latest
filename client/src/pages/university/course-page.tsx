@@ -13,6 +13,7 @@ import {
   ClassicSchemeModal,
   COMPONENT_LABELS,
   COMPONENT_PILL,
+  CourseFormModal,
   markTypeLabel,
   sortScheme,
 } from "@/features/academics/components/classic-course-modals";
@@ -74,7 +75,7 @@ function CourseFees({ course }: { course: CourseDetail }) {
             <TableRow>
               <TableCell className="whitespace-normal font-semibold">
                 Course Fee
-                <div className={cn(muted, "font-normal")}>Set when editing the course on the Courses page</div>
+                <div className={cn(muted, "font-normal")}>Change it with Edit at the top</div>
               </TableCell>
               <TableCell>{formatPKR(course.fee)}</TableCell>
               <TableCell />
@@ -122,6 +123,7 @@ function CourseFees({ course }: { course: CourseDetail }) {
 }
 
 function CourseBody({ course }: { course: CourseDetail }) {
+  const [editing, setEditing] = useState(false);
   const [editingScheme, setEditingScheme] = useState(false);
   const department = course.department;
   const scheme = course.assessmentScheme ?? [];
@@ -165,6 +167,9 @@ function CourseBody({ course }: { course: CourseDetail }) {
             </span>
             <StatusPill tone={active ? "success" : "muted"}>{active ? "Active" : "Inactive"}</StatusPill>
           </div>
+        </div>
+        <div className="shrink-0 self-start">
+          <RowButton kind="edit" icon={Pencil} label="Edit" title="Edit course" aria-label="Edit course" onClick={() => setEditing(true)} />
         </div>
       </div>
 
@@ -272,6 +277,7 @@ function CourseBody({ course }: { course: CourseDetail }) {
         </Table>
       </TableCard>
 
+      {editing ? <CourseFormModal departmentId={course.departmentId} course={course} onClose={() => setEditing(false)} /> : null}
       {editingScheme ? <ClassicSchemeModal course={course} onClose={() => setEditingScheme(false)} /> : null}
     </>
   );

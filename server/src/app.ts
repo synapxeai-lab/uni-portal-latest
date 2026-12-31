@@ -6,7 +6,7 @@ import express, { Router } from "express";
 import helmet from "helmet";
 
 import { env } from "@/config/env";
-import { authenticate, requireAdmin, requireAuth } from "@/middleware/auth";
+import { authenticate, confineSales, requireAdmin, requireAuth } from "@/middleware/auth";
 import {
   cacheBypassHeader,
   csrfGuard,
@@ -38,6 +38,8 @@ import { registrationRouter } from "@/features/academics/registration.routes";
 import { attendanceRouter } from "@/features/academics/attendance.routes";
 import { marksRouter } from "@/features/academics/marks.routes";
 import { feesRouter } from "@/features/academics/fees.routes";
+import { admissionRouter } from "@/features/sales/admission.routes";
+import { salesRouter } from "@/features/sales/sales.routes";
 
 export function createApp() {
   const app = express();
@@ -71,9 +73,12 @@ export function createApp() {
 
   // Public (signed-out) endpoints.
   api.use("/auth", authRouter);
+  // Parents filling in the admission form: the private link is their key.
+  api.use("/admission", admissionRouter);
 
   // Everything below requires a live session.
   api.use(requireAuth);
+  api.use(confineSales);
   api.use("/account", accountRouter);
   api.use("/avatars", avatarRouter);
   api.use("/classrooms", classroomRouter);
@@ -94,6 +99,7 @@ export function createApp() {
   api.use(attendanceRouter);
   api.use(marksRouter);
   api.use(feesRouter);
+  api.use("/sales", salesRouter);
   api.use("/admin/settings", requireAdmin, settingsRouter);
   api.use("/admin", requireAdmin, adminRouter);
 

@@ -1,13 +1,17 @@
 import { Router } from "express";
 import { z } from "zod";
 
-import { parseInput } from "@/http/validate";
+import { sendStoredFile } from "@/http/stored-file";
+import { multipart } from "@/http/upload";
+import { parseInput, parseParams } from "@/http/validate";
 import { cached } from "@/lib/cache/tagged-cache";
 import { CacheTags, CacheTtl, invalidateAdmin, invalidateUniversity } from "@/lib/cache/tags";
+import { dispositionFor, PERSONAL_FILE_CACHE_CONTROL } from "@/lib/storage/stored-uploads";
 import { currentUser, requireAdmin } from "@/middleware/auth";
 
 import { done, intParam, parseInputAsync, strQuery } from "./lib/http";
 import * as people from "./services/people-service";
+import { getStudentDocument, parseDocumentChanges } from "./services/student-document-service";
 
 /**
  * Teachers and students (admin). Each profile has a login, created or linked
@@ -74,19 +78,36 @@ peopleRouter.get("/students/:id", async (req, res) => {
   res.json(await read(`student:${id}`, () => people.getStudent(id)));
 });
 
-peopleRouter.post("/students", async (req, res) => {
-  const result = await people.createStudent(await parseInputAsync(people.createStudentSchema, req.body));
+/** One of the student's documents, to view or (with ?download=1) save. Admin only, like everything here. */
+peopleRouter.get("/students/:id/documents/:documentId", async (req, res) => {
+  const { documentId } = parseParams(z.object({ documentId: z.uuid() }), { documentId: req.params.documentId }, "Invalid document.");
+  const document = await getStudentDocument(intParam(req, "id", "student ID"), documentId);
+  await sendStoredFile(req, res, {
+    storageKey: document.storageKey,
+    contentType: document.mimeType,
+    cacheControl: PERSONAL_FILE_CACHE_CONTROL,
+    contentLength: document.size,
+    contentDisposition: dispositionFor(document.fileName, req.query.download === "1"),
+  });
+});
+
+// The student form is sent as multipart when it carries files, else as JSON.
+peopleRouter.post("/students", multipart, async (req, res) => {
+  const input = await parseInputAsync(people.createStudentSchema, req.body);
+  const result = await people.createStudent(input, await parseDocumentChanges(req));
   invalidatePeople();
   done(res, { ...result, message: result.login ? "Student added and login created." : "Student added." }, 201);
 });
 
-peopleRouter.put("/students/:id", async (req, res) => {
-  const student = await people.updateStudent(
-    intParam(req, "id", "student ID"),
-    await parseInputAsync(people.updateStudentSchema, req.body),
-  );
+peopleRouter.put("/students/:id", multipart, async (req, res) => {
+  const id = intParam(req, "id", "student ID");
+  const input = await parseInputAsync(people.updateStudentSchema, req.body);
+  const { student, leftBatch } = await people.updateStudent(id, input, await parseDocumentChanges(req));
   invalidatePeople();
-  done(res, { student, message: "Student updated." });
+  const message = leftBatch
+    ? `${student.name} moved to batch ${student.batch}. Their registrations in ${leftBatch} were removed, so they need to register again.`
+    : "Student updated.";
+  done(res, { student, message });
 });
 
 peopleRouter.delete("/students/:id", async (req, res) => {

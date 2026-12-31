@@ -125,7 +125,7 @@ export async function deleteProgramme(id: number) {
     prisma.student.count({ where: { programme: target.key } }),
   ]);
   const inUse = [
-    departments && `${departments} diploma(s)`,
+    departments && `${departments} program(s)`,
     teachers && `${teachers} teacher(s)`,
     students && `${students} student(s)`,
   ].filter(Boolean);

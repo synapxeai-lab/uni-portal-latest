@@ -11,6 +11,8 @@ enum UserRole {
   ADMIN
   TEACHER
   STUDENT
+  SALES
+  SALES_LEAD
 }
 
 enum UserStatus {
@@ -115,6 +117,8 @@ enum NotificationType {
   TIMESLOT_CLASH
   TIMESLOT_RESOLVED
   TIMESLOT_CLASH_REPORTED
+  LEAD_UPDATE
+  FEE_UPDATE
 }
 
 enum TimetableClashKind {
@@ -199,6 +203,7 @@ model User {
   authoredComments         Comment[]             @relation("CommentAuthor")
   notifications            Notification[]        @relation("NotificationRecipient")
   uploadedFiles            File[]                @relation("FileUploader")
+  assessmentFiles          AssessmentFile[]
   activityLogs             ActivityLog[]         @relation("ActivityActor")
   accounts                 Account[]
   sessions                 Session[]
@@ -213,6 +218,8 @@ model User {
   resolvedTimetableClashes TimetableClash[]      @relation("TimetableClashResolver")
   teacherProfile           Teacher?
   studentProfile           Student?
+  leads                    Lead[]
+  salesTargets             SalesTarget[]
 
   @@index([role])
   @@index([status])
@@ -756,6 +763,10 @@ model SystemSettings {
   requirePasswordUppercase Boolean  @default(true)
   requirePasswordNumber    Boolean  @default(true)
   requirePasswordSymbol    Boolean  @default(false)
+  // The account students pay their fees into; empty until an admin fills it in.
+  paymentBankName          String   @default("")
+  paymentAccountTitle      String   @default("")
+  paymentAccountNumber     String   @default("")
   updatedAt                DateTime @updatedAt
   updatedById              String?  @db.Uuid
 
@@ -791,8 +802,19 @@ model ProgrammeCategory {
   updatedAt   DateTime @updatedAt
 }
 
-// A diploma. Its position in its programme (`semester`) is the semester in
-// which a batch studies it.
+enum ProgramType {
+  AWARD
+  CERTIFICATE
+  DIPLOMA
+}
+
+enum DurationUnit {
+  WEEKS
+  MONTHS
+}
+
+// A program (shown as "Program"; "diploma" in older code). Its position in its
+// main programme (`semester`) is the semester in which a batch studies it.
 model Department {
   id            Int       @id @default(autoincrement())
   name          String    @unique
@@ -802,12 +824,17 @@ model Department {
   description   String
   head          String
   category      String    @default("CPD") // ProgrammeCategory.key
+  // Null on programs added before these were asked for.
+  type          ProgramType?
+  durationCount Int?
+  durationUnit  DurationUnit?
   semester      Int       @default(1)
   // Percent (0-100) off the diploma's fee when a student takes all its courses.
   discountRate  Float     @default(0)
   studentsCount Int       @default(0)
   courses       Course[]
   sections      Section[]
+  batches       Batch[]
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -855,11 +882,27 @@ model CourseFee {
 // Batches added by an admin on top of the fixed yearly intakes. A yearly batch
 // the admin deleted is kept with `removed` set so it isn't regenerated.
 model Batch {
-  id        Int      @id @default(autoincrement())
-  name      String   @unique
-  year      Int?
-  removed   Boolean  @default(false)
-  createdAt DateTime @default(now())
+  id           Int         @id @default(autoincrement())
+  name         String      @unique
+  year         Int?
+  removed      Boolean     @default(false)
+  // One run of a program, named by the portal (2027-ABS-01), with its dates. All
+  // three are null on the older batches that every program shares.
+  departmentId Int?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  startsOn     DateTime?   @db.Date
+  endsOn       DateTime?   @db.Date
+  registration Registration?
+  createdAt    DateTime    @default(now())
+
+  @@index([departmentId, startsOn])
+}
+
+// The last batch number given out per year and program code ("2027-ABS"), so
+// no number is used twice, even after its batch is deleted.
+model BatchCounter {
+  prefix String @id
+  last   Int
 }
 
 // A diploma's cohort for one batch (e.g. "Section A"), shared by every course
@@ -967,6 +1010,8 @@ model Student {
   enrolledSections     Section[]
   enrollments          Enrollment[]
   challans             Challan[]
+  documents            StudentDocument[]
+  lead                 Lead?
   guardianName         String
   guardianContact      String
   guardianCnic         String
@@ -978,10 +1023,38 @@ model Student {
   @@index([programme, batch])
 }
 
+enum StudentDocumentType {
+  PHOTO
+  CNIC_FRONT
+  CNIC_BACK
+  MATRIC
+  INTERMEDIATE
+  DEGREE
+  DOMICILE
+  CHARACTER_CERTIFICATE
+  OTHER
+}
+
+// A student's photo, CNIC images and certificates. Admin-only: never served to
+// teachers or students. The bytes live in file storage under storageKey.
+model StudentDocument {
+  id         String              @id @default(uuid()) @db.Uuid
+  studentId  Int
+  student    Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type       StudentDocumentType
+  storageKey String              @unique
+  fileName   String
+  mimeType   String
+  size       Int
+  createdAt  DateTime            @default(now())
+
+  @@index([studentId])
+}
+
 // A registration period admins open for students to enroll in one semester.
 model Registration {
   id              Int                 @id @default(autoincrement())
-  semester        String // SPRING | SUMMER | FALL
+  semester        String // SPRING | SUMMER | FALL, or the batch's name when batchId is set
   year            Int
   startDate       DateTime
   endDate         DateTime
@@ -989,6 +1062,9 @@ model Registration {
   semesterStart   DateTime?
   semesterEnd     DateTime?
   semesterEndedAt DateTime?
+  // Set on the registration of one program's batch; null on a term every program shares.
+  batchId         Int?                @unique
+  batch           Batch?              @relation(fields: [batchId], references: [id], onDelete: Cascade)
   enrollments     Enrollment[]
   limits          RegistrationLimit[]
   challans        Challan[]
@@ -1025,6 +1101,7 @@ model Enrollment {
   section            Section      @relation(fields: [sectionId], references: [id], onDelete: Cascade)
   attendance         Attendance[]
   marks              Mark[]
+  assessmentFiles    AssessmentFile[]
   percentageOverride Float?
   gradeOverride      String?
   publishedGrade     String?
@@ -1101,6 +1178,7 @@ model Assessment {
   assignmentId String?          @unique @db.Uuid
   assignment   Assignment?      @relation(fields: [assignmentId], references: [id], onDelete: SetNull)
   marks      Mark[]
+  files      AssessmentFile[]
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
@@ -1137,8 +1215,28 @@ model Mark {
   @@index([enrollmentId])
 }
 
-// One fee challan per student per registration period. The student marks it
-// paid, which sends it to an admin for approval.
+// A file kept with a marks item: the whole assessment's (question paper, answer
+// key) when enrollmentId is null, else that student's checked paper.
+model AssessmentFile {
+  id           String      @id @default(uuid()) @db.Uuid
+  assessmentId Int
+  assessment   Assessment  @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  enrollmentId Int?
+  enrollment   Enrollment? @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  uploadedById String?     @db.Uuid
+  uploadedBy   User?       @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  storageKey   String      @unique
+  fileName     String
+  mimeType     String
+  size         Int
+  createdAt    DateTime    @default(now())
+
+  @@index([assessmentId])
+  @@index([enrollmentId])
+}
+
+// One fee challan per student per registration period. Its status follows its
+// payments (lib/challans.ts).
 model Challan {
   id             Int          @id @default(autoincrement())
   studentId      Int
@@ -1146,11 +1244,189 @@ model Challan {
   registrationId Int
   registration   Registration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
   amount         Int
-  accountNumber  String
   status         String       @default("UNPAID") // UNPAID | PENDING_APPROVAL | PAID
+  payments       Payment[]
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
   @@unique([studentId, registrationId])
   @@index([registrationId, status])
+}
+
+enum PaymentMethod {
+  BANK
+  CASH
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// One payment towards a challan. A student reports a bank payment with its
+// receipt and an admin decides on it; an admin records cash directly. Kept
+// after a rejection, so the challan has its whole history.
+model Payment {
+  id            String        @id @default(uuid()) @db.Uuid
+  challanId     Int
+  challan       Challan       @relation(fields: [challanId], references: [id], onDelete: Cascade)
+  amount        Int
+  method        PaymentMethod
+  // The bank's transaction number, or the cash receipt's.
+  reference     String?
+  // Capitals and digits only, to find the same number used twice.
+  referenceKey  String?
+  // Cash only: a bank payment's date is on its receipt.
+  paidOn        DateTime?     @db.Date
+  status        PaymentStatus @default(PENDING)
+  storageKey    String?       @unique
+  fileName      String?
+  mimeType      String?
+  size          Int?
+  rejectReason  String?
+  decidedByName String?
+  decidedAt     DateTime?
+  createdAt     DateTime      @default(now())
+
+  @@index([challanId])
+  @@index([referenceKey])
+}
+
+// ---- Sales leads ----------------------------------------------------------
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  VISITED
+  FORM_SENT // set by the portal when the admission link is created
+  ADMITTED // set by the portal when an admin approves the admission
+  LOST
+}
+
+enum LeadSource {
+  WALK_IN
+  PHONE
+  WHATSAPP
+  FACEBOOK
+  INSTAGRAM
+  WEBSITE
+  REFERRAL
+  EVENT
+  OTHER
+}
+
+enum LeadActivityType {
+  NOTE
+  CALL
+  WHATSAPP
+  VISIT
+  STAGE
+  OWNER
+  FORM
+}
+
+enum AdmissionFormStatus {
+  OPEN
+  SUBMITTED
+  RETURNED
+  APPROVED
+  CANCELLED
+}
+
+// A family that may enrol. Reports count it as generated on enquiredOn and as
+// matured on admittedOn - calendar days in the institute's time zone.
+model Lead {
+  id                  Int            @id @default(autoincrement())
+  studentName         String
+  contactName         String?
+  contactRelationship String?
+  phone               String
+  phoneKey            String // digits only, 0300... - finds the same number however it was typed
+  email               String?
+  programme           String? // ProgrammeCategory.key
+  source              LeadSource
+  enquiredOn          DateTime       @db.Date
+  notes               String?        @db.Text
+  stage               LeadStage      @default(NEW)
+  lostReason          String?
+  lostOn              DateTime?      @db.Date
+  admittedOn          DateTime?      @db.Date
+  nextFollowUpOn      DateTime?      @db.Date
+  ownerId             String?        @db.Uuid
+  owner               User?          @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  studentId           Int?           @unique
+  student             Student?       @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  activities          LeadActivity[]
+  admissionForm       AdmissionForm?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([stage, updatedAt])
+  @@index([ownerId, stage])
+  @@index([enquiredOn])
+  @@index([admittedOn])
+  @@index([lostOn])
+  @@index([nextFollowUpOn])
+  @@index([phoneKey])
+}
+
+// A lead's history. The author's name is a snapshot: it outlives their account.
+model LeadActivity {
+  id         Int              @id @default(autoincrement())
+  leadId     Int
+  lead       Lead             @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type       LeadActivityType
+  text       String           @db.Text
+  fromStage  LeadStage?
+  toStage    LeadStage?
+  authorName String
+  createdAt  DateTime         @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+// The admission details a parent fills in through a private link. Only a hash
+// of the link's token is kept, so the link can't be read back from here.
+model AdmissionForm {
+  id             String              @id @default(uuid()) @db.Uuid
+  leadId         Int                 @unique
+  lead           Lead                @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  tokenHash      String              @unique
+  expiresAt      DateTime
+  status         AdmissionFormStatus @default(OPEN)
+  answers        Json? // cleared on approval: the student record holds them then
+  correctionNote String?             @db.Text
+  submittedAt    DateTime?
+  documents      AdmissionDocument[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([status, submittedAt])
+}
+
+// Same as StudentDocument, until the admission is approved. Admin-only.
+model AdmissionDocument {
+  id         String              @id @default(uuid()) @db.Uuid
+  formId     String              @db.Uuid
+  form       AdmissionForm       @relation(fields: [formId], references: [id], onDelete: Cascade)
+  type       StudentDocumentType
+  storageKey String              @unique
+  fileName   String
+  mimeType   String
+  size       Int
+  createdAt  DateTime            @default(now())
+
+  @@index([formId])
+}
+
+// Admissions a team member should reach in a month (its first day).
+model SalesTarget {
+  id     Int      @id @default(autoincrement())
+  userId String   @db.Uuid
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  month  DateTime @db.Date
+  target Int
+
+  @@unique([userId, month])
 }

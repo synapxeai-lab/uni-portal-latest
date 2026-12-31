@@ -1,5 +1,7 @@
 import { FileText, Printer } from "lucide-react";
 
+import { periodLabel } from "@portal/shared/academics/terms";
+
 import { PageContainer } from "@/components/page/page-container";
 import { SectionHeader } from "@/components/page/section-header";
 import { EmptyState } from "@/components/states/empty-state";
@@ -26,7 +28,6 @@ interface Transcript {
   cgpa: number | null;
 }
 
-const titleCase = (value: string) => value.charAt(0) + value.slice(1).toLowerCase();
 const gpa = (value: number | null) => (value === null ? "-" : value.toFixed(2));
 
 /** A student's transcript: released grades and GPA per semester, and the CGPA. */
@@ -60,7 +61,7 @@ export default function TranscriptPage() {
             semesters.map((s) => (
               <div key={`${s.semester}-${s.year}`} className="flex flex-col gap-2">
                 <h2 className="font-heading text-base font-bold">
-                  {titleCase(s.semester)} {s.year}
+                  {periodLabel(s)}
                   {s.semesterNumber ? ` · ${ordinal(s.semesterNumber)} semester` : ""} · {s.diploma.name}
                 </h2>
                 <TableCard>

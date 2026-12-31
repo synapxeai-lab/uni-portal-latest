@@ -21,7 +21,11 @@ const ACCOUNTS = {
   admin: { email: "admin@eithm.edu.pk", password: "Admin@12345" },
   teacher: { email: "ayesha.khan@eithm.edu.pk", password: "Teacher@123" },
   student: { email: "ali.raza@eithm.edu.pk", password: "Student@123" },
+  sales: { email: "umer.sales@eithm.edu.pk", password: "Sales@12345" },
+  saleslead: { email: "hira.sales@eithm.edu.pk", password: "Sales@12345" },
 };
+const HOME = { sales: "/sales", saleslead: "/sales" };
+const homeOf = (role) => HOME[role] ?? "/dashboard";
 
 // "{classroomId}" / "{assignmentId}" are replaced with the seeded shared class and its first assignment.
 const COMMON_PAGES = [
@@ -39,6 +43,7 @@ const COMMON_PAGES = [
   "/classes/{classroomId}/classwork",
   "/classes/{classroomId}/classwork/{assignmentId}",
 ];
+const SALES_PAGES = ["/sales", "/sales?period=year", "/sales/leads", "/sales/leads?followUp=due", "/sales/leads/{leadId}"];
 const DEFAULT_PAGES = {
   admin: [
     ...COMMON_PAGES,
@@ -59,6 +64,10 @@ const DEFAULT_PAGES = {
     "/admin/teachers",
     "/admin/students",
     "/admin/students/{academicStudentId}",
+    "/admin/students/{academicStudentId}?tab=courses",
+    "/admin/students/{academicStudentId}?tab=fees",
+    "/admin/students/{academicStudentId}?tab=details",
+    "/admin/students/{academicStudentId}/documents",
     "/admin/offerings",
     "/admin/offerings/{departmentId}/{batch}",
     "/admin/assign-teachers",
@@ -69,6 +78,9 @@ const DEFAULT_PAGES = {
     "/marks",
     "/attendance",
     "/admin/fees",
+    ...SALES_PAGES,
+    "/sales/admissions",
+    "/admission",
     "/change-password",
   ],
   teacher: [
@@ -82,6 +94,8 @@ const DEFAULT_PAGES = {
     "/change-password",
   ],
   student: [...COMMON_PAGES, "/todo", "/my-courses", "/registration", "/my-attendance", "/my-attendance/{enrollmentId}", "/my-marks", "/transcript", "/fee-challan"],
+  sales: [...SALES_PAGES, "/notifications", "/profile", "/settings", "/change-password"],
+  saleslead: [...SALES_PAGES, "/profile"],
 };
 
 const VIEWPORTS = {
@@ -102,7 +116,7 @@ async function signIn(page, role) {
   await page.goto(`${BASE_URL}/login`);
   await page.fill("#email", ACCOUNTS[role].email);
   await page.fill("#password", ACCOUNTS[role].password);
-  await Promise.all([page.waitForURL("**/dashboard"), page.click("button[type=submit]")]);
+  await Promise.all([page.waitForURL(`**${homeOf(role)}`), page.click("button[type=submit]")]);
 }
 
 async function settle(page) {
@@ -143,7 +157,8 @@ for (const role of roles) {
     });
 
     await signIn(page, role);
-    const classrooms = await page.evaluate(() => fetch("/api/classrooms").then((r) => r.json()));
+    // Sales logins can't open classrooms.
+    const classrooms = role.startsWith("sales") ? [] : await page.evaluate(() => fetch("/api/classrooms").then((r) => r.json()));
     // The seeded class every demo account belongs to, and its first assignment.
     const classroom =
       classrooms.find((c) => c.title === "Advanced Mathematics 101") ?? classrooms[0];
@@ -195,6 +210,10 @@ for (const role of roles) {
       });
       Object.assign(ids, uni);
     }
+    if (role === "admin" || role.startsWith("sales")) {
+      const { leads } = await page.evaluate(() => fetch("/api/sales/leads").then((r) => r.json()));
+      ids.leadId = leads[0]?.id ?? "none";
+    }
     mkdirSync(`out/${role}/${viewportName}`, { recursive: true });
 
     for (const template of pages) {
@@ -229,7 +248,7 @@ for (const role of roles) {
 
     // Hovering sidebar links must not fire any API request.
     if (viewportName === "desktop") {
-      await page.goto(`${BASE_URL}/dashboard`);
+      await page.goto(`${BASE_URL}${homeOf(role)}`);
       await settle(page);
       apiCalls.length = 0;
       const links = page.locator("aside nav a");

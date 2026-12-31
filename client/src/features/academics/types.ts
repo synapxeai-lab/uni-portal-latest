@@ -1,3 +1,5 @@
+import type { DurationUnit, ProgramType } from "@portal/shared/academics/programs";
+
 /** Academic records as the API returns them (dates revived to Date by lib/api.ts). */
 
 export interface ProgrammeCategory {
@@ -15,6 +17,22 @@ export interface ProgrammeCategory {
 export interface BatchDetail {
   name: string;
   year: number | null;
+}
+
+/** One run of a program (2027-ABS-01), with its own dates ("YYYY-MM-DD"). */
+export interface ProgramBatch {
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  /** Last day its students can register for courses. */
+  registerBy: string;
+}
+
+export interface ProgramBatchRow extends ProgramBatch {
+  department: { id: number; code: string; name: string; category: string; color: string; bg: string };
+  sections: number;
+  courses: number;
+  students: number;
 }
 
 /** Per batch: its sections, the diplomas they are in, and its students (each counted once). */
@@ -104,6 +122,12 @@ export interface Department {
   description: string;
   head: string;
   category: string;
+  /** The three below are null on programs added before they were asked for. */
+  type: ProgramType | null;
+  durationCount: number | null;
+  durationUnit: DurationUnit | null;
+  /** Its own batches, latest start first. */
+  batches: ProgramBatch[];
   semester: number;
   discountRate: number;
   fee: number;

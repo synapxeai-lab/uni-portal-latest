@@ -7,6 +7,7 @@ import { archiveOfferingsWhere } from "../lib/offering-classrooms";
 import { withCourseStatus } from "../lib/course-status";
 import { discountRateField, feeField } from "../lib/fee";
 import { conflictError, notFoundError } from "../lib/http";
+import { offerCoursesToOpenBatches } from "./offering-service";
 
 const creditHoursField = z
   .number()
@@ -17,7 +18,7 @@ const creditHoursField = z
 // A course can be added to several diplomas at once (departmentIds); each gets
 // its own copy with the same code.
 export const createCourseSchema = z.object({
-  departmentIds: z.array(z.number().int()).min(1, "Select at least one diploma"),
+  departmentIds: z.array(z.number().int()).min(1, "Select at least one program"),
   name: z.string().trim().min(2, "Course name must be at least 2 characters"),
   code: z.string().trim().min(1, "Course code is required"),
   creditHours: creditHoursField,
@@ -34,7 +35,7 @@ export const updateCourseSchema = z.object({
   discountRate: discountRateField.optional(),
 });
 
-export const copyCourseSchema = z.object({ departmentId: z.number().int("Diploma is required") });
+export const copyCourseSchema = z.object({ departmentId: z.number().int("Program is required") });
 
 export const extraFeeSchema = z.object({
   name: z
@@ -112,11 +113,11 @@ export async function getCourse(id: number) {
   return withCourseStatus(course);
 }
 
-export async function createCourse(input: z.infer<typeof createCourseSchema>) {
+export async function createCourse(input: z.infer<typeof createCourseSchema>, actorId: string | null) {
   const departmentIds = [...new Set(input.departmentIds)];
   const departments = await prisma.department.findMany({ where: { id: { in: departmentIds } } });
   if (departments.length !== departmentIds.length) {
-    throw notFoundError("Diploma not found.");
+    throw notFoundError("Program not found.");
   }
   const existing = await prisma.course.findMany({
     where: { code: input.code, departmentId: { in: departmentIds } },
@@ -127,8 +128,7 @@ export async function createCourse(input: z.infer<typeof createCourseSchema>) {
       `A course with this code already exists in ${existing.map((c) => c.department.name).join(", ")}.`,
     );
   }
-  // Sections are linked to these courses from the Offer Courses page.
-  const courses = await prisma.$transaction(
+  const created = await prisma.$transaction(
     departmentIds.map((departmentId) =>
       prisma.course.create({
         data: {
@@ -139,15 +139,21 @@ export async function createCourse(input: z.infer<typeof createCourseSchema>) {
           fee: input.fee ?? 0,
           discountRate: input.discountRate ?? 0,
         },
-        include: listInclude,
       }),
     ),
   );
+  // The program's own open batches get them now; shared batches from the Offer Courses page.
+  await offerCoursesToOpenBatches(created, actorId);
+  const courses = await prisma.course.findMany({
+    where: { id: { in: created.map((course) => course.id) } },
+    include: listInclude,
+    orderBy: { id: "asc" },
+  });
   return courses.map(withCourseStatus);
 }
 
 /** Adds an existing course to another diploma: a copy with the same code, fees and scheme. */
-export async function copyCourse(id: number, departmentId: number) {
+export async function copyCourse(id: number, departmentId: number, actorId: string | null) {
   const [source, department] = await Promise.all([
     prisma.course.findUnique({
       where: { id },
@@ -159,7 +165,7 @@ export async function copyCourse(id: number, departmentId: number) {
     throw notFoundError("Course not found.");
   }
   if (!department) {
-    throw notFoundError("Diploma not found.");
+    throw notFoundError("Program not found.");
   }
   const clash = await prisma.course.findUnique({
     where: { departmentId_code: { departmentId, code: source.code } },
@@ -167,7 +173,7 @@ export async function copyCourse(id: number, departmentId: number) {
   if (clash) {
     throw conflictError(`${department.name} already has a course with code ${source.code}.`);
   }
-  const course = await prisma.course.create({
+  const created = await prisma.course.create({
     data: {
       departmentId,
       code: source.code,
@@ -181,25 +187,26 @@ export async function copyCourse(id: number, departmentId: number) {
       },
       extraFees: { create: source.extraFees.map(({ name, amount }) => ({ name, amount })) },
     },
-    include: listInclude,
   });
+  await offerCoursesToOpenBatches([created], actorId);
+  const course = await prisma.course.findUniqueOrThrow({ where: { id: created.id }, include: listInclude });
   return { course: withCourseStatus(course), department };
 }
 
-export async function updateCourse(id: number, input: z.infer<typeof updateCourseSchema>) {
+export async function updateCourse(id: number, input: z.infer<typeof updateCourseSchema>, actorId: string | null) {
   const target = await prisma.course.findUnique({ where: { id } });
   if (!target) {
     throw notFoundError("Course not found.");
   }
   if (input.departmentId && !(await prisma.department.count({ where: { id: input.departmentId } }))) {
-    throw notFoundError("Diploma not found.");
+    throw notFoundError("Program not found.");
   }
   const code = input.code ?? target.code;
   const departmentId = input.departmentId ?? target.departmentId;
   if (code !== target.code || departmentId !== target.departmentId) {
     const clash = await prisma.course.findFirst({ where: { code, departmentId, id: { not: id } } });
     if (clash) {
-      throw conflictError("A course with this code already exists in that diploma.");
+      throw conflictError("A course with this code already exists in that program.");
     }
   }
   // Moving a course to another diploma drops its offerings and planned
@@ -217,6 +224,9 @@ export async function updateCourse(id: number, input: z.infer<typeof updateCours
       : []),
     prisma.course.update({ where: { id }, data: input }),
   ]);
+  if (moved) {
+    await offerCoursesToOpenBatches([{ id, departmentId }], actorId);
+  }
   return getCourse(id);
 }
 

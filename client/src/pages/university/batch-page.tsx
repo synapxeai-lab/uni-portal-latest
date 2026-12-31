@@ -9,12 +9,26 @@ import { Card } from "@/components/ui/card";
 import Link from "@/components/ui/link";
 import { AdminLoading } from "@/app/layouts";
 import { QueryView } from "@/app/route-states";
-import { universityAction, useDepartments, useProgrammeCategories } from "@/features/academics/api";
+import { universityAction, useDepartments, useProgramBatches, useProgrammeCategories } from "@/features/academics/api";
+import { ProgramBatchView } from "@/features/academics/components/program-batches";
 import { ColourTile, ordinal, runAction } from "@/features/academics/components/ui";
 
-/** One batch: its sections in every diploma, grouped by programme. */
+/** One batch: a program's own (2027-ABS-01), or a yearly one every program shares. */
 export default function BatchPage() {
   const batch = decodeURIComponent(useParams().batch ?? "");
+  const query = useProgramBatches();
+  return (
+    <QueryView query={query} loading={<AdminLoading />}>
+      {({ batches }) => {
+        const own = batches.find((b) => b.name === batch);
+        return own ? <ProgramBatchView batch={own} /> : <SharedBatchView batch={batch} />;
+      }}
+    </QueryView>
+  );
+}
+
+/** A shared batch: its sections in every program, grouped by programme. */
+function SharedBatchView({ batch }: { batch: string }) {
   const query = useDepartments();
   const categories = useProgrammeCategories().data?.categories ?? [];
 
@@ -24,7 +38,7 @@ export default function BatchPage() {
         <PageContainer>
           <SectionHeader
             title={`Batch ${batch}`}
-            description="Sections of this batch in every diploma."
+            description="Sections of this batch in every program."
             breadcrumbs={[{ label: "Batches", href: "/admin/batches" }, { label: batch }]}
           />
           {categories.map((category) => {
@@ -82,7 +96,7 @@ export default function BatchPage() {
               </div>
             );
           })}
-          {departments.length === 0 ? <EmptyState icon={LayoutList} title="No diplomas yet" /> : null}
+          {departments.length === 0 ? <EmptyState icon={LayoutList} title="No programs yet" /> : null}
         </PageContainer>
       )}
     </QueryView>

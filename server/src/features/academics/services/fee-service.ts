@@ -1,14 +1,16 @@
-import { badRequest } from "@/http/errors";
+import type { PaymentAccount } from "@portal/shared/academics/payments";
+import { comparePeriods } from "@portal/shared/academics/terms";
+
 import { prisma } from "@/lib/prisma";
+import { getSystemSettings } from "@/lib/system-settings";
 
 import { getBatchYears } from "../lib/batches";
-import { syncAllChallans, syncChallan } from "../lib/challans";
-import { notFoundError } from "../lib/http";
+import { dueOf, paidOf, syncAllChallans, syncChallan } from "../lib/challans";
 import { getSelfStudent } from "../lib/self";
 import { teacherPay } from "../lib/teacher-pay";
 import { computeStudentSemester, diplomaForTerm, type Term } from "../lib/terms";
 
-const SEMESTER_RANK: Record<string, number> = { SPRING: 0, SUMMER: 1, FALL: 2 };
+import { findReusedReferences, paymentSelect } from "./payment-service";
 
 /**
  * Challans are kept up to date when their amount can change (registration,
@@ -35,47 +37,36 @@ export async function syncChallansForDiploma(departmentId: number) {
 /** The admin "recalculate" action: every challan from scratch. */
 export const recalculateAllChallans = syncAllChallans;
 
-/** A student's own challans, newest first, with their programme semester. */
+/** A student's own challans, newest first, with their programme semester, and the account to pay into. */
 export async function getMyChallans(userId: string) {
   const student = await getSelfStudent(userId);
-  const [challans, batchYears] = await Promise.all([
+  const [challans, batchYears, settings] = await Promise.all([
     prisma.challan.findMany({
       where: { studentId: student.id },
-      include: { registration: { select: { semester: true, year: true, endDate: true } } },
+      include: {
+        registration: { select: { semester: true, year: true } },
+        payments: { select: paymentSelect, orderBy: { createdAt: "desc" } },
+      },
       orderBy: { createdAt: "desc" },
     }),
     getBatchYears(),
+    getSystemSettings(),
   ]);
   const batchYear = batchYears.get(student.batch) ?? null;
+  const account: PaymentAccount = {
+    bankName: settings.paymentBankName,
+    title: settings.paymentAccountTitle,
+    number: settings.paymentAccountNumber,
+  };
   return {
+    account,
     student: { name: student.name, rollNo: student.rollNo },
     challans: challans.map((c) => ({
       ...c,
+      due: dueOf(c),
       semester: computeStudentSemester(batchYear, c.registration.semester, c.registration.year),
     })),
   };
-}
-
-/** The student reports paying; an admin then approves it. */
-export async function payChallan(userId: string, challanId: number) {
-  const student = await getSelfStudent(userId);
-  const challan = await prisma.challan.findUnique({ where: { id: challanId } });
-  if (!challan || challan.studentId !== student.id) {
-    throw notFoundError("Challan not found.");
-  }
-  if (challan.status !== "UNPAID") {
-    throw badRequest(challan.status === "PAID" ? "This challan is already paid." : "This challan is already awaiting approval.");
-  }
-  return prisma.challan.update({ where: { id: challanId }, data: { status: "PENDING_APPROVAL" } });
-}
-
-export async function approveChallan(challanId: number) {
-  const challan = await prisma.challan.findUnique({ where: { id: challanId } });
-  if (!challan) throw notFoundError("Challan not found.");
-  if (challan.status !== "PENDING_APPROVAL") {
-    throw badRequest("Only challans awaiting approval can be approved.");
-  }
-  return prisma.challan.update({ where: { id: challanId }, data: { status: "PAID" } });
 }
 
 /** Admin: every challan (filterable), with the student and the diploma that term was for. */
@@ -97,42 +88,57 @@ export async function listChallans(params: { status?: string; programme?: string
       },
     },
     include: {
-      registration: { select: { semester: true, year: true } },
+      registration: {
+        select: {
+          semester: true,
+          year: true,
+          batch: { select: { department: { select: { id: true, name: true, code: true, category: true, semester: true } } } },
+        },
+      },
+      payments: { select: { ...paymentSelect, challanId: true, referenceKey: true, decidedByName: true }, orderBy: { createdAt: "desc" } },
       student: { select: { id: true, name: true, rollNo: true, programme: true, batch: true, section: true } },
     },
     orderBy: { updatedAt: "desc" },
   });
   const programmes = [...new Set(challans.map((c) => c.student.programme))];
-  const [diplomas, batchYears] = await Promise.all([
+  const [diplomas, batchYears, reused] = await Promise.all([
     prisma.department.findMany({
       where: { category: { in: programmes } },
       orderBy: [{ semester: "asc" }, { id: "asc" }],
       select: { id: true, name: true, code: true, category: true, semester: true },
     }),
     getBatchYears(),
+    findReusedReferences(challans.flatMap((c) => c.payments.filter((p) => p.status === "PENDING"))),
   ]);
-  const totals = { UNPAID: 0, PENDING_APPROVAL: 0, PAID: 0 } as Record<string, number>;
-  for (const c of challans) totals[c.status] = (totals[c.status] ?? 0) + c.amount;
+  const totals = { UNPAID: 0, PENDING_APPROVAL: 0, PAID: 0 };
+  for (const c of challans) {
+    totals.PAID += paidOf(c);
+    totals[c.status === "PENDING_APPROVAL" ? "PENDING_APPROVAL" : "UNPAID"] += dueOf(c);
+  }
   return {
     totals,
     challans: challans
       .map((c) => {
         const batchYear = batchYears.get(c.student.batch) ?? null;
-        const term = c.registration as Term;
+        const { batch, ...term } = c.registration;
         return {
           ...c,
+          due: dueOf(c),
+          payments: c.payments.map(({ challanId: _challan, referenceKey: _key, ...p }) => ({ ...p, usedBefore: reused.get(p.id) ?? [] })),
+          registration: term,
           semester: computeStudentSemester(batchYear, term.semester, term.year),
-          diploma: diplomaForTerm(
-            diplomas.filter((d) => d.category === c.student.programme),
-            batchYear,
-            term,
-          ),
+          diploma:
+            batch?.department ??
+            diplomaForTerm(
+              diplomas.filter((d) => d.category === c.student.programme),
+              batchYear,
+              term as Term,
+            ),
         };
       })
       .sort(
         (a, b) =>
-          b.registration.year - a.registration.year ||
-          SEMESTER_RANK[b.registration.semester] - SEMESTER_RANK[a.registration.semester],
+          comparePeriods(b.registration, a.registration),
       ),
   };
 }

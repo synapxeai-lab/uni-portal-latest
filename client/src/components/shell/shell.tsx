@@ -4,11 +4,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { SearchDialogProvider } from "@/features/search/context/search-dialog-context";
 import { GlobalSearchDialog } from "@/features/search/components/global-search-dialog";
 import { UnreadCountProvider } from "@/features/notifications/context/unread-count-context";
-import { UserRole } from "@portal/shared/enums";
+import { isSalesRole, type UserRole } from "@portal/shared/enums";
 
 import { Header } from "./header";
 import { MobileNav } from "./mobile-nav";
-import { getVisibleSections } from "./nav-config";
+import { getVisibleSections, homeFor } from "./nav-config";
 import { Sidebar } from "./sidebar";
 import { SidebarProvider } from "./sidebar-context";
 import type { ShellUser } from "./user-menu";
@@ -22,6 +22,9 @@ interface ShellProps {
 
 export function Shell({ user, initialUnreadCount, platformName, children }: ShellProps) {
   const sections = getVisibleSections(user.role as UserRole);
+  const homeHref = homeFor(user.role);
+  // Search covers classes, people and files, none of which Sales logins can open.
+  const canSearch = !isSalesRole(user.role);
 
   return (
     <UnreadCountProvider initialCount={initialUnreadCount}>
@@ -35,10 +38,10 @@ export function Shell({ user, initialUnreadCount, platformName, children }: Shel
               Skip to main content
             </a>
             <div className="flex min-h-screen bg-background">
-              <Sidebar sections={sections} platformName={platformName} />
-              <MobileNav sections={sections} platformName={platformName} />
+              <Sidebar sections={sections} homeHref={homeHref} platformName={platformName} />
+              <MobileNav sections={sections} homeHref={homeHref} platformName={platformName} />
               <div className="flex min-w-0 flex-1 flex-col">
-                <Header user={user} sections={sections} initialUnreadCount={initialUnreadCount} />
+                <Header user={user} sections={sections} initialUnreadCount={initialUnreadCount} canSearch={canSearch} />
                 <main
                   id="main-content"
                   tabIndex={-1}
@@ -48,7 +51,7 @@ export function Shell({ user, initialUnreadCount, platformName, children }: Shel
                 </main>
               </div>
             </div>
-            <GlobalSearchDialog userKey={user.email ?? "anonymous"} />
+            {canSearch ? <GlobalSearchDialog userKey={user.email ?? "anonymous"} /> : null}
           </SidebarProvider>
         </SearchDialogProvider>
       </TooltipProvider>

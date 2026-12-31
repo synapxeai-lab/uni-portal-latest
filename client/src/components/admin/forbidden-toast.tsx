@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useRouter, useSearchParams } from "@/lib/navigation";
+import { usePathname, useRouter, useSearchParams } from "@/lib/navigation";
 import { toast } from "sonner";
 
 /** Why a role-restricted page sent the user back to the dashboard (?denied=...). */
@@ -8,11 +8,15 @@ const DENIED_MESSAGES: Record<string, string> = {
   review: "The review queue is only available to teachers.",
   student: "That page is only available to students.",
   teacher: "That page is only available to teachers.",
+  sales: "That page is only available to the sales team.",
+  page: "You don't have access to that page.",
 };
 
 export function ForbiddenToast() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  // The home page they were sent to: /dashboard, or /sales for Sales logins.
+  const pathname = usePathname();
   const denied = searchParams.get("denied");
 
   useEffect(() => {
@@ -25,10 +29,10 @@ export function ForbiddenToast() {
 
     const params = new URLSearchParams(searchParams);
     params.delete("denied");
-    router.replace(params.size > 0 ? `/dashboard?${params.toString()}` : "/dashboard", {
+    router.replace(params.size > 0 ? `${pathname}?${params.toString()}` : pathname, {
       scroll: false,
     });
-  }, [denied, router, searchParams]);
+  }, [denied, pathname, router, searchParams]);
 
   return null;
 }

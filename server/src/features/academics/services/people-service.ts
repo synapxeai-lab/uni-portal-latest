@@ -1,13 +1,19 @@
 import { z } from "zod";
 
+import { comparePeriods } from "@portal/shared/academics/terms";
+
+import { dateToDay, instituteToday } from "@portal/shared/sales/dates";
+
 import type { Prisma } from "@/generated/prisma/client";
 import { UserRole } from "@/generated/prisma/enums";
 import { badRequest } from "@/http/errors";
 import { invalidateClassroom, invalidateUser } from "@/lib/cache/tags";
 import { DELETE_ACCOUNT_TX, deleteAccountTx } from "@/lib/delete-account";
 import { prisma } from "@/lib/prisma";
+import { deleteStoredUploads } from "@/lib/storage/stored-uploads";
 
-import { getBatchYears, isValidBatch } from "../lib/batches";
+import { findProgramBatch, getBatchYears, isValidBatch } from "../lib/batches";
+import { receiptKeys } from "../lib/challans";
 import { conflictError, notFoundError } from "../lib/http";
 import { categoryKeyField } from "../lib/programme-categories";
 import { syncEnrolledSection } from "../lib/section-sync";
@@ -15,6 +21,13 @@ import { syncClassroomsFor } from "../lib/offering-classrooms";
 import { amountField, payError, TEACHER_TYPES } from "../lib/teacher-pay";
 import { computeStudentSemester, withCurrentDiplomas } from "../lib/terms";
 import { ensureLoginFor, syncLogin } from "../lib/user-accounts";
+import {
+  assertCnicImages,
+  type DocumentChanges,
+  documentSelect,
+  documentsToDrop,
+  withStoredDocuments,
+} from "./student-document-service";
 
 const cnic = (label: string) =>
   z.string().trim().regex(/^\d{5}-\d{7}-\d$/, `${label} must be in format 12345-1234567-1`);
@@ -179,7 +192,7 @@ const studentFields = {
   grade: required("Grade is required"),
   university: required("Board / university is required"),
   programme: categoryKeyField(),
-  batch: required("Batch is required").refine(isValidBatch, { message: "Select a valid batch" }),
+  batch: required("Batch is required").refine(async (batch) => (await isValidBatch(batch)) || Boolean(await findProgramBatch(batch)), { message: "Select a valid batch" }),
   section: required("Section is required"),
   guardianName: required("Guardian name is required"),
   guardianContact: required("Guardian contact is required"),
@@ -189,8 +202,6 @@ const studentFields = {
 };
 export const createStudentSchema = z.object(studentFields);
 export const updateStudentSchema = z.object(studentFields).partial();
-
-const SEMESTER_RANK: Record<string, number> = { SPRING: 0, SUMMER: 1, FALL: 2 };
 
 export async function listStudents(params: { search?: string; programme?: string; batch?: string }) {
   const students = await prisma.student.findMany({
@@ -220,6 +231,7 @@ export async function getStudent(id: number) {
     include: {
       user: { select: { id: true, status: true } },
       enrolledSections: { include: { department: { select: { id: true, name: true, code: true } } } },
+      documents: { select: documentSelect, orderBy: { createdAt: "asc" } },
     },
   });
   if (!found) {
@@ -288,12 +300,12 @@ export async function getStudent(id: number) {
   return {
     student,
     groups: [...groups.values()].sort(
-      (a, b) => b.year - a.year || SEMESTER_RANK[b.semester] - SEMESTER_RANK[a.semester],
+      (a, b) => comparePeriods(b, a),
     ),
   };
 }
 
-async function assertStudentUnique(fields: { email?: string; cnic?: string; rollNo?: string }, exceptId?: number) {
+export async function assertStudentUnique(fields: { email?: string; cnic?: string; rollNo?: string }, exceptId?: number) {
   const or = Object.entries(fields)
     .filter(([, value]) => value)
     .map(([key, value]) => ({ [key]: value }));
@@ -308,15 +320,71 @@ async function assertStudentUnique(fields: { email?: string; cnic?: string; roll
   }
 }
 
-export async function createStudent(input: z.infer<typeof createStudentSchema>) {
+/** A program's own batch takes students of its main programme only, in a section it has. */
+async function assertPlacement(student: { programme: string; batch: string; section: string }, db: Prisma.TransactionClient) {
+  const batch = await findProgramBatch(student.batch, db);
+  if (!batch) {
+    return; // a shared batch
+  }
+  if (batch.department!.category !== student.programme) {
+    const message = `Batch ${batch.name} isn't in the student's main programme.`;
+    throw badRequest(message, { batch: [message] });
+  }
+  const sections = await db.section.count({
+    where: { batch: batch.name, label: { equals: student.section, mode: "insensitive" } },
+  });
+  if (sections === 0) {
+    const message = `Batch ${batch.name} has no section ${student.section}.`;
+    throw badRequest(message, { section: [message] });
+  }
+}
+
+/**
+ * What a student leaves behind when they move out of a program's batch that
+ * hasn't finished: their registrations there, if nothing has been recorded or
+ * paid yet; otherwise they can't move. A finished batch stays on their record.
+ */
+async function registrationsToLeave(student: { id: number; name: string; batch: string }) {
+  const batch = await findProgramBatch(student.batch);
+  if (!batch?.registration || dateToDay(batch.endsOn!) < instituteToday()) {
+    return null;
+  }
+  const where = { studentId: student.id, registrationId: batch.registration.id };
+  const [enrollments, paid, recorded] = await Promise.all([
+    prisma.enrollment.findMany({ where, select: { courseId: true, sectionId: true } }),
+    prisma.challan.count({ where: { ...where, payments: { some: { status: { not: "REJECTED" } } } } }),
+    prisma.enrollment.count({
+      where: { ...where, OR: [{ attendance: { some: {} } }, { marks: { some: {} } }, { assessmentFiles: { some: {} } }, { publishedGrade: { not: null } }] },
+    }),
+  ]);
+  if (paid || recorded) {
+    const message = `${student.name} already has attendance, marks or a payment in batch ${batch.name}, so they can't move until it finishes.`;
+    throw badRequest(message, { batch: [message] });
+  }
+  return enrollments.length ? { where, enrollments, receipts: await receiptKeys(where), batch: batch.name } : null;
+}
+
+/** The student's record, documents and login. `db` may be a transaction. */
+export async function insertStudent(
+  db: Prisma.TransactionClient,
+  input: z.infer<typeof createStudentSchema>,
+  documents: Prisma.StudentDocumentCreateWithoutStudentInput[],
+) {
+  await assertPlacement(input, db);
+  const { userId, login } = await ensureLoginFor(input, UserRole.STUDENT, db);
+  const student = await db.student.create({ data: { ...input, userId, documents: { create: documents } } });
+  return { student, login };
+}
+
+export async function createStudent(input: z.infer<typeof createStudentSchema>, documents: DocumentChanges) {
+  assertCnicImages(documents);
   await assertStudentUnique({ email: input.email, cnic: input.cnic, rollNo: input.rollNo });
-  const { userId, login } = await ensureLoginFor(input, UserRole.STUDENT);
-  const student = await prisma.student.create({ data: { ...input, userId } });
+  const { student, login } = await withStoredDocuments(documents.uploads, (rows) => insertStudent(prisma, input, rows));
   await syncEnrolledSection(student.id);
   return { student, login };
 }
 
-export async function updateStudent(id: number, input: z.infer<typeof updateStudentSchema>) {
+export async function updateStudent(id: number, input: z.infer<typeof updateStudentSchema>, documents: DocumentChanges) {
   const target = await prisma.student.findUnique({ where: { id } });
   if (!target) {
     throw notFoundError("Student not found.");
@@ -329,14 +397,47 @@ export async function updateStudent(id: number, input: z.infer<typeof updateStud
     },
     id,
   );
-  const student = await prisma.student.update({ where: { id }, data: input });
+  const placement = {
+    programme: input.programme ?? target.programme,
+    batch: input.batch ?? target.batch,
+    section: input.section ?? target.section,
+  };
+  const moved = placement.batch !== target.batch;
+  if (moved || placement.programme !== target.programme || placement.section !== target.section) {
+    await assertPlacement(placement, prisma);
+  }
+  const leaving = moved ? await registrationsToLeave(target) : null;
+  const dropped = await documentsToDrop(id, documents);
+  const student = await withStoredDocuments(documents.uploads, (rows) =>
+    prisma.$transaction(async (tx) => {
+      if (leaving) {
+        await tx.enrollment.deleteMany({ where: leaving.where });
+        await tx.challan.deleteMany({ where: leaving.where });
+      }
+      return tx.student.update({
+        where: { id },
+        data: { ...input, documents: { deleteMany: { id: { in: dropped.map((d) => d.id) } }, create: rows } },
+      });
+    }),
+  );
+  await deleteStoredUploads(dropped.map((d) => d.storageKey));
   await syncEnrolledSection(student.id);
   await syncLogin(student.userId, student);
-  return student;
+  if (leaving) {
+    await deleteStoredUploads(leaving.receipts);
+    await syncClassroomsFor(leaving.enrollments);
+  }
+  return { student, leftBatch: leaving?.batch ?? null };
 }
 
 export async function deleteStudent(id: number, heirId: string) {
-  const target = await prisma.student.findUnique({ where: { id } });
+  const target = await prisma.student.findUnique({
+    where: { id },
+    include: {
+      documents: { select: { storageKey: true } },
+      enrollments: { select: { assessmentFiles: { select: { storageKey: true } } } },
+    },
+  });
   if (!target) {
     throw notFoundError("Student not found.");
   }
@@ -346,7 +447,12 @@ export async function deleteStudent(id: number, heirId: string) {
     select: { courseId: true, sectionId: true },
     distinct: ["courseId", "sectionId"],
   });
+  const receipts = await receiptKeys({ studentId: id });
   await deleteRecordAndLogin(target.userId, heirId, (tx) => tx.student.delete({ where: { id } }));
+  await deleteStoredUploads([
+    ...[...target.documents, ...target.enrollments.flatMap((e) => e.assessmentFiles)].map((f) => f.storageKey),
+    ...receipts,
+  ]);
   await syncClassroomsFor(pairs);
 }
 
@@ -376,6 +482,12 @@ export async function addStudentToSection(sectionId: number, studentId: number) 
   }
   if (section.students.some((s) => s.id === studentId)) {
     throw conflictError("Student is already in this section.");
+  }
+  if (await findProgramBatch(student.batch)) {
+    // One section at a time there: this moves them.
+    await prisma.student.update({ where: { id: studentId }, data: { section: section.label } });
+    await syncEnrolledSection(studentId);
+    return;
   }
   await prisma.section.update({ where: { id: sectionId }, data: { students: { connect: { id: studentId } } } });
 }

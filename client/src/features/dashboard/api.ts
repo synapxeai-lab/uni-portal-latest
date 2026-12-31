@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type { ClassroomSummary } from "@/features/classroom/types";
 import { apiGet } from "@/lib/api";
 
 import type { StudentDashboardData, TeacherDashboardData } from "./types";
@@ -8,7 +7,7 @@ import type { StudentDashboardData, TeacherDashboardData } from "./types";
 export type DashboardResponse =
   | { role: "ADMIN" }
   | { role: "TEACHER"; data: TeacherDashboardData }
-  | { role: "STUDENT"; data: StudentDashboardData; classrooms: ClassroomSummary[] };
+  | { role: "STUDENT"; data: StudentDashboardData };
 
 export function useDashboard() {
   return useQuery({

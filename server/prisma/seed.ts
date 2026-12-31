@@ -19,6 +19,7 @@ import { seedOfferings } from "./seed/offerings";
 import { seedRegistration } from "./seed/registration";
 import { seedAttendance } from "./seed/attendance";
 import { seedMarks } from "./seed/marks";
+import { seedLeads } from "./seed/leads";
 
 async function main() {
   await seedPlatform(prisma);
@@ -36,6 +37,7 @@ async function main() {
   console.log(`Registration ${registration.registration}: ${registration.enrolled} enrollments`);
   console.log(`Attendance: ${await seedAttendance(prisma)} records`);
   console.log(`Marks: ${await seedMarks(prisma)} entered`);
+  console.log(`Leads: ${await seedLeads(prisma)} added`);
 }
 
 main()

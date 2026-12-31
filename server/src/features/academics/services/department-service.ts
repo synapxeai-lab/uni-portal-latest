@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+import { PROGRAM_TYPES } from "@portal/shared/academics/programs";
+import { dateToDay } from "@portal/shared/sales/dates";
+
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
@@ -9,6 +12,7 @@ import { archiveOfferingsWhere } from "../lib/offering-classrooms";
 import { applyDiscount, courseTotalFee, discountRateField } from "../lib/fee";
 import { conflictError, notFoundError } from "../lib/http";
 import { categoryKeyField } from "../lib/programme-categories";
+import { timeframeFields } from "../lib/timeframe";
 import { createDefaultSections, syncStudentsForNewSection } from "../lib/section-sync";
 import { withCurrentDiplomas } from "../lib/terms";
 
@@ -18,27 +22,45 @@ const semesterField = z
   .min(1, "Semester must be at least 1")
   .max(20, "Semester must be at most 20");
 
+
+// A program is a "department" in the code and database.
 // `semester` is the diploma's position in its programme; left out on create,
 // the diploma becomes the programme's next semester. studentsCount is derived
 // from the students, never set by the client.
-export const createDepartmentSchema = z.object({
+const departmentFields = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters"),
   code: z.string().trim().min(1, "Code is required"),
   color: z.string().min(1, "Color is required"),
   bg: z.string().min(1, "Background color is required"),
-  description: z.string().trim().min(1, "Description is required"),
-  head: z.string().trim().min(1, "Head of department is required"),
+  description: z.string().trim().max(1000, "Description is too long").default(""),
+  head: z.string().trim().max(100, "Head's name is too long").default(""),
   category: categoryKeyField("Programme is required"),
+  type: z.enum(PROGRAM_TYPES, { error: "Choose award, certificate or diploma" }),
+  ...timeframeFields,
   semester: semesterField.optional(),
   discountRate: discountRateField.optional(),
 });
-export const updateDepartmentSchema = createDepartmentSchema.partial();
+
+// It has a timeframe but no dates: those belong to its batches.
+export const createDepartmentSchema = departmentFields;
+// Programs added before the timeframe was asked for can still be edited without it.
+const optionalField = <T extends z.ZodType>(field: T) => z.preprocess((value) => (value === "" ? null : value), field.nullish());
+export const updateDepartmentSchema = departmentFields
+  .extend({
+    description: departmentFields.shape.description.unwrap(),
+    head: departmentFields.shape.head.unwrap(),
+    type: optionalField(departmentFields.shape.type),
+    durationCount: optionalField(departmentFields.shape.durationCount),
+    durationUnit: optionalField(departmentFields.shape.durationUnit),
+  })
+  .partial();
 
 const include = {
   courses: {
     include: { extraFees: { orderBy: { id: "asc" } }, _count: { select: { sectionLinks: true } } },
     orderBy: { code: "asc" },
   },
+  batches: { select: { name: true, startsOn: true, endsOn: true, registration: { select: { endDate: true } } }, orderBy: [{ startsOn: "desc" }, { name: "desc" }] },
   sections: {
     include: {
       courseLinks: {
@@ -84,6 +106,13 @@ function present(department: DepartmentRow, studentCounts: Map<number, number>) 
   const fee = department.courses.reduce((sum, course) => sum + courseTotalFee(course), 0);
   return {
     ...department,
+    // Calendar days travel as "YYYY-MM-DD", so no browser shifts them by its time zone.
+    batches: department.batches.map(({ name, startsOn, endsOn, registration }) => ({
+      name,
+      startsOn: dateToDay(startsOn!),
+      endsOn: dateToDay(endsOn!),
+      registerBy: dateToDay(registration!.endDate),
+    })),
     fee,
     netFee: applyDiscount(fee, department.discountRate),
     studentsCount: studentCounts.get(department.id) ?? 0,
@@ -123,7 +152,7 @@ export async function getDepartment(id: number) {
     getStudentCounts(),
   ]);
   if (!department) {
-    throw notFoundError("Diploma not found.");
+    throw notFoundError("Program not found.");
   }
   return present(department, studentCounts);
 }
@@ -139,7 +168,7 @@ async function assertNameAndCodeFree(name: string | undefined, code: string | un
     },
   });
   if (clash) {
-    throw conflictError("A diploma with this name or code already exists.");
+    throw conflictError("A program with this name or code already exists.");
   }
 }
 
@@ -148,7 +177,7 @@ async function assertSemesterFree(category: string, semester: number, exceptId?:
     where: { category, semester, ...(exceptId ? { id: { not: exceptId } } : {}) },
   });
   if (clash) {
-    throw conflictError(`Another diploma in this programme is already Semester ${semester}.`);
+    throw conflictError(`Another program in this programme is already Semester ${semester}.`);
   }
 }
 
@@ -164,7 +193,8 @@ export async function createDepartment(input: z.infer<typeof createDepartmentSch
   } else {
     await assertSemesterFree(input.category, semester);
   }
-  // A new diploma starts with Sections A and B in every batch, saved together with it.
+  // It gets Sections A and B in every shared batch (students are still in
+  // those), saved together with it. Its own batches are added one by one.
   const batches = await getAllBatches();
   const department = await prisma.$transaction(async (tx) => {
     const created = await tx.department.create({ data: { ...input, semester } });
@@ -181,7 +211,7 @@ export async function createDepartment(input: z.infer<typeof createDepartmentSch
 export async function updateDepartment(id: number, input: z.infer<typeof updateDepartmentSchema>) {
   const target = await prisma.department.findUnique({ where: { id } });
   if (!target) {
-    throw notFoundError("Diploma not found.");
+    throw notFoundError("Program not found.");
   }
   await assertNameAndCodeFree(
     input.name !== target.name ? input.name : undefined,
@@ -198,9 +228,17 @@ export async function updateDepartment(id: number, input: z.infer<typeof updateD
 }
 
 export async function deleteDepartment(id: number) {
-  const target = await prisma.department.findUnique({ where: { id } });
+  const target = await prisma.department.findUnique({ where: { id }, include: { batches: { select: { name: true } } } });
   if (!target) {
-    throw notFoundError("Diploma not found.");
+    throw notFoundError("Program not found.");
+  }
+  const students = await prisma.student.count({
+    where: {
+      OR: [{ batch: { in: target.batches.map((b) => b.name) } }, { enrollments: { some: { registration: { batch: { departmentId: id } } } } }],
+    },
+  });
+  if (students > 0) {
+    throw conflictError(`${target.name} still has ${students} student${students === 1 ? "" : "s"} in its batches, so it can't be deleted.`);
   }
   await archiveOfferingsWhere({ section: { departmentId: id } });
   await prisma.department.delete({ where: { id } });

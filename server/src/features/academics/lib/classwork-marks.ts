@@ -2,6 +2,7 @@ import { SubmissionStatus } from "@/generated/prisma/enums";
 import { badRequest } from "@/http/errors";
 import { prisma } from "@/lib/prisma";
 
+import { deletingAssessmentFiles } from "./assessment-files";
 import { compareTypes, syncSectionCategories } from "./assessment-scheme";
 import { assertItemWeightage, nextItemTitle, SINGLE_TITLE } from "./assessment-items";
 import { conflictError } from "./http";
@@ -122,7 +123,7 @@ export async function syncClassworkItem(
   const existing = assignment.assessment;
   if (!assignment.points || assignment.deletedAt || placement === null) {
     if (!existing) return false;
-    await prisma.assessment.delete({ where: { id: existing.id } });
+    await deletingAssessmentFiles({ id: existing.id }, () => prisma.assessment.delete({ where: { id: existing.id } }));
     return true;
   }
   // An item still totalling the old points follows the new ones; a total the teacher changed stays.

@@ -17,6 +17,9 @@ export interface SystemSettings {
   requirePasswordUppercase: boolean;
   requirePasswordNumber: boolean;
   requirePasswordSymbol: boolean;
+  paymentBankName: string;
+  paymentAccountTitle: string;
+  paymentAccountNumber: string;
   updatedAt: Date;
   updatedById: string | null;
 }

@@ -1,3 +1,5 @@
+import { USER_ROLE_LABELS, type UserRole } from "@portal/shared/enums";
+
 import { PageContainer } from "@/components/page/page-container";
 import { SectionHeader } from "@/components/page/section-header";
 import { Badge } from "@/components/ui/badge";
@@ -7,12 +9,6 @@ import { useProfile } from "@/features/account/api";
 import { AvatarUploadForm } from "@/features/account/components/avatar-upload-form";
 import { AppLoading } from "@/app/layouts";
 import { QueryView } from "@/app/route-states";
-
-const ROLE_LABEL: Record<string, string> = {
-  ADMIN: "Admin",
-  TEACHER: "Teacher",
-  STUDENT: "Student",
-};
 
 function formatMemberSince(date: Date): string {
   return date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
@@ -68,7 +64,7 @@ export default function ProfilePage() {
                   Role
                 </span>
                 <Badge variant="outline" className="w-fit">
-                  {ROLE_LABEL[user.role] ?? user.role}
+                  {USER_ROLE_LABELS[user.role as UserRole] ?? user.role}
                 </Badge>
               </div>
               <Separator />

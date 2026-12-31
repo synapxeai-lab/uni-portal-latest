@@ -4,7 +4,7 @@ import { validateScheme } from "@/features/academics/lib/assessment-scheme";
 import { computeGpa, DEFAULT_GRADES, gradeFor, validateGrades } from "@/features/academics/lib/grading";
 import { summarizeMarks, weightsFor } from "@/features/academics/lib/marks-summary";
 
-import { type ApiSession, signIn } from "./helpers/api";
+import { ApiSession, isStored, multipart, png, signIn, unique, upload } from "./helpers/api";
 
 describe("grading rules", () => {
   it("maps percentages to letter grades and computes a credit-weighted GPA", () => {
@@ -340,5 +340,159 @@ describe("classwork on the marksheet", () => {
     expect((await teacher.delete(`/classrooms/${classroomId}/assignments/${assignmentId}`)).status).toBe(200);
     expect(await itemOf(assignmentId!)).toBeUndefined();
     assignmentId = undefined;
+  });
+});
+
+describe("files on the marksheet", () => {
+  interface FileInfo {
+    id: string;
+    enrollmentId: number | null;
+    fileName: string;
+    mimeType: string;
+  }
+  interface FileSheet {
+    categories: { id: number; type: string; assessments: { id: number; assignment: { id: string } | null; files: FileInfo[] }[] }[];
+    students: { enrollmentId: number; student: { name: string }; marks: Record<string, number | null> }[];
+  }
+  interface MyMarks {
+    groups: { courses: { marks: { id: number; files: FileInfo[] }[] }[] }[];
+  }
+  let teacher: ApiSession;
+  let otherTeacher: ApiSession;
+  let ali: ApiSession;
+  let maryam: ApiSession;
+  let sheetPath: string;
+  let otherSheetPath: string;
+  let classroomId: string;
+  let quizCategory: number;
+  let quizId: number | undefined;
+  let draftId: string | undefined;
+  let aliEnrollment: number;
+
+  const sheet = async () => (await teacher.get<FileSheet>(sheetPath)).data;
+  const filesOf = async (id: number) =>
+    (await sheet()).categories.flatMap((c) => c.assessments).find((a) => a.id === id)!.files;
+  const pdf = (name: string) => upload("%PDF-1.4 " + name, name, "application/pdf");
+  const attach = (id: number, fields: Parameters<typeof multipart>[0], session = teacher) =>
+    session.post(`/marks/assessments/${id}/files`, multipart(fields));
+
+  beforeAll(async () => {
+    [teacher, otherTeacher, ali, maryam] = await Promise.all([
+      signIn("teacher"),
+      new ApiSession().login("bilal.ahmed@eithm.edu.pk", "Teacher@123"),
+      signIn("student"),
+      new ApiSession().login("maryam.iqbal@eithm.edu.pk", "Student@123"),
+    ]);
+    const grades = await (await signIn("admin")).get<{
+      offerings: { sectionId: number; courseId: number; classroomId: string; course: { code: string }; section: { label: string } }[];
+    }>("/grades");
+    const offering = (label: string) => grades.data.offerings.find((o) => o.course.code === "DTM-TDW" && o.section.label === label)!;
+    sheetPath = `/marks/${offering("A").sectionId}/${offering("A").courseId}`;
+    otherSheetPath = `/marks/${offering("B").sectionId}/${offering("B").courseId}`;
+    classroomId = offering("A").classroomId;
+    const current = await sheet();
+    quizCategory = current.categories.find((c) => c.type === "QUIZ")!.id;
+    aliEnrollment = current.students.find((s) => s.student.name === "Ali Raza")!.enrollmentId;
+    const created = await teacher.post<{ assessment: { id: number } }>(`/marks/categories/${quizCategory}/assessments`, { totalMarks: 10 });
+    quizId = created.data.assessment.id;
+  });
+
+  afterAll(async () => {
+    if (quizId) await teacher.delete(`/marks/assessments/${quizId}`);
+    if (draftId) await teacher.delete(`/classrooms/${classroomId}/assignments/${draftId}`);
+  });
+
+  it("keeps the assessment's files and a student's paper; the student opens only their own paper", async () => {
+    const id = quizId!;
+    expect((await attach(id, { files: [pdf("question.pdf"), upload("key", "key.txt", "text/plain")] })).status).toBe(201);
+    expect((await attach(id, { enrollmentId: aliEnrollment, files: upload(png("paper"), "paper.png", "image/png") })).status).toBe(201);
+    const files = await filesOf(id);
+    expect(files.map((f) => [f.fileName, f.enrollmentId]).sort()).toEqual([
+      ["key.txt", null],
+      ["paper.png", aliEnrollment],
+      ["question.pdf", null],
+    ]);
+    expect(JSON.stringify(files)).not.toContain("storageKey");
+    const paper = files.find((f) => f.enrollmentId === aliEnrollment)!;
+    const question = files.find((f) => f.fileName === "question.pdf")!;
+
+    const mine = (await ali.get<MyMarks>("/my/marks")).data.groups.flatMap((g) => g.courses).flatMap((c) => c.marks);
+    expect(mine.find((m) => m.id === id)!.files.map((f) => f.id)).toEqual([paper.id]);
+    const served = await ali.file(`/my/marks/files/${paper.id}`);
+    expect(served.status).toBe(200);
+    expect(served.bytes.equals(png("paper"))).toBe(true);
+    expect(served.headers.get("cache-control")).toContain("no-store");
+
+    expect((await ali.file(`/my/marks/files/${question.id}`)).status).toBe(404);
+    expect((await maryam.file(`/my/marks/files/${paper.id}`)).status).toBe(404);
+    expect(JSON.stringify((await maryam.get("/my/marks")).body)).not.toContain(paper.id);
+    expect((await ali.file(`/marks/assessments/${id}/files/${paper.id}`)).status).toBe(403);
+    expect((await ali.delete(`/marks/assessments/${id}/files/${paper.id}`)).status).toBe(403);
+  });
+
+  it("is only for the offering's teacher and students registered in it", async () => {
+    const id = quizId!;
+    const file = (await filesOf(id))[0];
+    expect((await attach(id, { files: pdf("x.pdf") }, otherTeacher)).status).toBe(404);
+    expect((await otherTeacher.file(`/marks/assessments/${id}/files/${file.id}`)).status).toBe(404);
+    expect((await otherTeacher.delete(`/marks/assessments/${id}/files/${file.id}`)).status).toBe(404);
+    const [stranger] = (await otherTeacher.get<FileSheet>(otherSheetPath)).data.students;
+    expect(stranger).toBeDefined();
+    expect((await attach(id, { enrollmentId: stranger.enrollmentId, files: pdf("x.pdf") })).status).toBe(404);
+  });
+
+  it("refuses unsupported types, too many files and never serves a page", async () => {
+    const id = quizId!;
+    expect((await attach(id, { files: upload("MZ", "virus.exe", "application/pdf") })).status).toBe(400);
+    expect((await attach(id, { files: upload("<script>", "page.html", "text/plain") })).status).toBe(400);
+    expect((await attach(id, { note: "no file" })).status).toBe(400);
+    expect((await attach(id, { files: Array.from({ length: 9 }, (_, i) => pdf(`${i}.pdf`)) })).status).toBe(400);
+    // Claims to be a web page: served by its extension instead.
+    expect((await attach(id, { files: upload("<script>alert(1)</script>", "fake.pdf", "text/html") })).status).toBe(201);
+    const fake = (await filesOf(id)).find((f) => f.fileName === "fake.pdf")!;
+    const served = await teacher.file(`/marks/assessments/${id}/files/${fake.id}`);
+    expect(served.headers.get("content-type")).toBe("application/pdf");
+    expect(served.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("keeps the paper when the mark is cleared", async () => {
+    const id = quizId!;
+    const mark = (obtained: number | null) => teacher.put(`/marks/assessments/${id}/marks`, { records: [{ enrollmentId: aliEnrollment, obtained }] });
+    await mark(7);
+    await mark(null);
+    expect((await filesOf(id)).some((f) => f.enrollmentId === aliEnrollment)).toBe(true);
+  });
+
+  it("hides a paper on classwork that isn't published yet", async () => {
+    const created = await teacher.post<{ id: string }>(`/classrooms/${classroomId}/assignments`, {
+      title: "Draft with a paper (test)",
+      points: "10",
+      status: "DRAFT",
+      marksCategory: "QUIZ",
+    });
+    draftId = created.data.id;
+    const item = (await sheet()).categories.flatMap((c) => c.assessments).find((a) => a.assignment?.id === draftId)!;
+    const name = `${unique("draft")}.pdf`;
+    expect((await attach(item.id, { enrollmentId: aliEnrollment, files: pdf(name) })).status).toBe(201);
+    const [paper] = await filesOf(item.id);
+    expect((await ali.file(`/my/marks/files/${paper.id}`)).status).toBe(404);
+    // Deleting the classwork takes the item and its file with it.
+    expect(await isStored("assessment-files", name)).toBe(true);
+    await teacher.delete(`/classrooms/${classroomId}/assignments/${draftId}`);
+    draftId = undefined;
+    expect(await isStored("assessment-files", name)).toBe(false);
+  });
+
+  it("deletes the stored bytes with the file and with the assessment", async () => {
+    const id = quizId!;
+    const [one, two] = [`${unique("one")}.pdf`, `${unique("two")}.pdf`];
+    await attach(id, { files: [pdf(one), pdf(two)] });
+    const file = (await filesOf(id)).find((f) => f.fileName === one)!;
+    expect((await teacher.delete(`/marks/assessments/${id}/files/${file.id}`)).status).toBe(200);
+    expect(await isStored("assessment-files", one)).toBe(false);
+    expect(await isStored("assessment-files", two)).toBe(true);
+    expect((await teacher.delete(`/marks/assessments/${id}`)).status).toBe(200);
+    quizId = undefined;
+    expect(await isStored("assessment-files", two)).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import { queryClient } from "@/lib/query-client";
 import type {
   BatchCounts,
   BatchDetail,
+  ProgramBatchRow,
   Course,
   CourseDetail,
   Department,
@@ -64,6 +65,9 @@ export const useProgrammeCategories = () =>
 
 export const useBatches = () =>
   useUniversityQuery<{ batches: string[]; details: BatchDetail[]; counts: Record<string, BatchCounts> }>("/batches");
+
+/** Every program's own batches (admin). */
+export const useProgramBatches = () => useUniversityQuery<{ batches: ProgramBatchRow[] }>("/program-batches");
 
 export const useDepartments = (params: { category?: string; search?: string } = {}) =>
   useUniversityQuery<{ departments: Department[] }>(`/departments${queryString(params)}`, {

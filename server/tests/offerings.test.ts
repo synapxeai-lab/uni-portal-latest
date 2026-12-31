@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { type ApiSession, signIn, unique } from "./helpers/api";
+import { type ApiSession, signIn, unique, PROGRAM_FIELDS } from "./helpers/api";
 
 interface Classroom {
   id: string;
@@ -14,6 +14,7 @@ interface AssignmentRow {
   sectionId: number;
   courseId: number;
   offered: boolean;
+  section: { batch: string };
   classroomId: string | null;
   teacher: { id: number } | null;
 }
@@ -35,6 +36,7 @@ describe("course offerings and their classrooms", () => {
       bg: "#fff",
       description: "d",
       head: "h",
+      ...PROGRAM_FIELDS,
       category: "TOURISM",
     });
     departmentId = department.data.department.id;
@@ -51,15 +53,18 @@ describe("course offerings and their classrooms", () => {
 
   afterAll(async () => {
     // Deleting the diploma archives its classrooms; then remove the test classrooms entirely.
-    const ids = (await classroomsOf(admin)).map((c) => c.id);
+    const ids = (await admin.get<Classroom[]>("/classrooms")).data.filter((c) => c.offering?.courseId === courseId).map((c) => c.id);
     await admin.delete(`/departments/${departmentId}`);
     for (const id of ids) {
       await admin.delete(`/admin/classrooms/${id}`);
     }
   });
 
+  // Only batch 2026's, in case the program also has batches of its own.
   const classroomsOf = async (session: ApiSession) =>
-    (await session.get<Classroom[]>("/classrooms")).data.filter((c) => c.offering?.courseId === courseId);
+    (await session.get<Classroom[]>("/classrooms")).data.filter(
+      (c) => c.offering?.courseId === courseId && c.section.includes(` ${batch}-`),
+    );
 
   it("offering a course creates one classroom per section, owned by the admin until a teacher is assigned", async () => {
     const offered = await admin.post<{ count: number }>("/offerings", { departmentId, courseId, batch });
@@ -76,7 +81,7 @@ describe("course offerings and their classrooms", () => {
     const assignments = await admin.get<{ courses: { id: number; rows: AssignmentRow[] }[] }>(
       `/assignments?departmentId=${departmentId}`,
     );
-    const row = assignments.data.courses.find((c) => c.id === courseId)!.rows[0];
+    const row = assignments.data.courses.find((c) => c.id === courseId)!.rows.find((r) => r.section.batch === batch)!;
     expect(row.offered).toBe(true);
     expect(row.classroomId).toBeTruthy();
 
@@ -114,6 +119,7 @@ describe("course offerings and their classrooms", () => {
       bg: "#fff",
       description: "d",
       head: "h",
+      ...PROGRAM_FIELDS,
       category: "CPD",
     });
     const response = await admin.post("/offerings", {
@@ -134,6 +140,7 @@ describe("course offerings and their classrooms", () => {
       bg: "#fff",
       description: "d",
       head: "h",
+      ...PROGRAM_FIELDS,
       category: "TOURISM",
     });
     // (Sanity: a second diploma doesn't touch these classrooms.)

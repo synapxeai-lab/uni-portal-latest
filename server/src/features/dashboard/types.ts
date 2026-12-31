@@ -1,4 +1,3 @@
-import type { ClassroomSummary } from "@/features/classroom/types";
 import type { ReviewQueueSummary } from "@/features/review/types";
 import type { ScheduledContentStats, UpcomingPublicationItem } from "@/features/scheduling/types";
 
@@ -22,7 +21,7 @@ export interface TeacherDashboardData {
 
 export interface StudentDashboardData {
   activeClassroomCount: number;
-  archivedClassrooms: ClassroomSummary[];
+  archivedClassroomCount: number;
   upcomingDeadlines: UpcomingDeadlineItem[];
   /** Past-due or closed assignments not turned in - the To-do board's Missing tab. */
   missingAssignmentCount: number;

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { offerTermDiplomas } from "@/features/academics/services/offering-service";
 import { prisma } from "@/lib/prisma";
 
-import { type ApiSession, signIn, unique } from "./helpers/api";
+import { type ApiSession, signIn, unique, PROGRAM_FIELDS } from "./helpers/api";
 
 /**
  * Opening Fall/Spring registration offers every running batch all the courses
@@ -46,6 +46,7 @@ describe("automatic course offering when registration opens", () => {
           bg: "#fff",
           description: "d",
           head: "h",
+          ...PROGRAM_FIELDS,
           category: category.key,
         })
       ).data.department;

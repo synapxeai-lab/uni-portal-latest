@@ -73,7 +73,7 @@ const IMAGE_MIME_TYPES = new Set(
   SUPPORTED_FILE_TYPES.find((type) => type.label === "Image")!.mimeTypes,
 );
 
-function getExtension(fileName: string): string {
+export function getExtension(fileName: string): string {
   const dotIndex = fileName.lastIndexOf(".");
   return dotIndex === -1 ? "" : fileName.slice(dotIndex + 1).toLowerCase();
 }
